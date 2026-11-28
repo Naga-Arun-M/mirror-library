@@ -74,6 +74,7 @@ fun ReaderScreen(vm: LibraryViewModel, bookId: Long, onBack: () -> Unit) {
     }
 }
 
+@Composable
 private fun sliderColors(p: ReaderPalette) = SliderDefaults.colors(
     thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.fg.copy(alpha = 0.2f),
 )
