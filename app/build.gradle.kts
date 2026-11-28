@@ -68,6 +68,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")

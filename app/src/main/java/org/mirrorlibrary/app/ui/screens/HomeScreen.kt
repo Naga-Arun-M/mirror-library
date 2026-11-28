@@ -1,27 +1,35 @@
 package org.mirrorlibrary.app.ui.screens
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Switch
@@ -32,153 +40,283 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import org.mirrorlibrary.app.LibraryViewModel
 import org.mirrorlibrary.app.data.AppSettings
-import org.mirrorlibrary.app.data.BookHit
-import org.mirrorlibrary.app.data.SectionEntity
+import org.mirrorlibrary.app.data.ShelfEntity
 import org.mirrorlibrary.app.ui.scene.Motif
 import org.mirrorlibrary.app.ui.scene.Scene
 import org.mirrorlibrary.app.ui.scene.SceneSpec
-import org.mirrorlibrary.app.ui.scene.sceneFor
 import org.mirrorlibrary.app.ui.theme.CrimsonPro
 import org.mirrorlibrary.app.ui.theme.LocalMirrorTheme
-import org.mirrorlibrary.app.ui.theme.ShipporiMincho
 
 private val HomeScene = SceneSpec(
     seed = 42, moonX = 0.5f, moonY = 0.20f, moonR = 0.24f, ring = true,
     motif = Motif.TORII, ridgeHeight = 0.13f, stars = 130,
 )
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     vm: LibraryViewModel,
-    sharedScope: SharedTransitionScope,
-    animScope: AnimatedVisibilityScope,
-    onOpenSection: (String) -> Unit,
-    onOpenSub: (Long) -> Unit,
+    onOpenBook: (Long) -> Unit,
     onProfile: () -> Unit,
     onSettings: () -> Unit,
-    onThroughLine: () -> Unit,
 ) {
-    val sections by vm.sections.collectAsStateWithLifecycle()
-    val counts by vm.counts.collectAsStateWithLifecycle()
     val t = LocalMirrorTheme.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val settings = vm.settings
+
     var query by rememberSaveable { mutableStateOf("") }
+    var shelfId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showCustomise by remember { mutableStateOf(false) }
+    var newShelf by remember { mutableStateOf(false) }
+    var editShelf by remember { mutableStateOf<ShelfEntity?>(null) }
+
     val q = query.trim()
-    val hits by remember(q) {
-        val f: Flow<List<BookHit>> = if (q.isEmpty()) flowOf(emptyList()) else vm.search(q)
-        f
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val sectionHits = remember(q, sections) {
-        if (q.isEmpty()) emptyList() else sections.filter { it.title.contains(q, ignoreCase = true) }
+    val allBooks by vm.books.collectAsStateWithLifecycle()
+    val shelves by vm.shelves.collectAsStateWithLifecycle()
+    val shown by remember(shelfId, q) { vm.libraryFlow(shelfId, q) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        vm.importFiles(uris)
     }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.importFolder(uri)
+    }
+    val addFiles = { pickFiles.launch(arrayOf("*/*")) }
+    val addFolder = { pickFolder.launch(null) }
+
     val backdrop: @Composable () -> Unit = remember { { Scene(HomeScene, Modifier.fillMaxSize(), animated = false) } }
-    val comingSoon = { msg: String -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+    val grid = settings.displayOn("grid")
 
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
                 DrawerSheet(
-                    settings = vm.settings,
+                    settings = settings,
                     onProfile = { scope.launch { drawerState.close() }; onProfile() },
-                    onAddFiles = { comingSoon("Importing files arrives in the next update") },
+                    onAddFiles = { scope.launch { drawerState.close() }; addFiles() },
+                    onAddFolder = { scope.launch { drawerState.close() }; addFolder() },
                     onSettings = { scope.launch { drawerState.close() }; onSettings() },
-                    onThroughLine = { scope.launch { drawerState.close() }; onThroughLine() },
                 )
             },
         ) {
             Box(Modifier.fillMaxSize().background(t.skyTop)) {
                 Scene(HomeScene, Modifier.fillMaxSize())
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = insetTop(12), bottom = insetBottom(32)),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            GlassPanel(Modifier.size(48.dp), CircleShape) {
-                                Box(
-                                    Modifier.fillMaxSize().clickable { scope.launch { drawerState.open() } },
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = t.onSurface) }
-                            }
-                            GlassPanel(Modifier.weight(1f).height(48.dp), RoundedCornerShape(24.dp)) {
-                                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Search, contentDescription = null, tint = t.onSurfaceDim)
-                                    Spacer(Modifier.width(10.dp))
-                                    BasicTextField(
-                                        value = query,
-                                        onValueChange = { query = it },
-                                        singleLine = true,
-                                        textStyle = TextStyle(color = t.onSurface, fontFamily = CrimsonPro, fontSize = 17.sp),
-                                        cursorBrush = SolidColor(t.gold),
-                                        modifier = Modifier.fillMaxWidth(),
-                                        decorationBox = { inner ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (query.isEmpty()) {
-                                                    Text("Search your library", color = t.onSurfaceDim, fontFamily = CrimsonPro, fontSize = 17.sp)
-                                                }
-                                                inner()
+                Column(Modifier.fillMaxSize().padding(top = insetTop(12))) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        GlassPanel(Modifier.size(48.dp), CircleShape) {
+                            Box(
+                                Modifier.fillMaxSize().clickable { scope.launch { drawerState.open() } },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = t.onSurface) }
+                        }
+                        GlassPanel(Modifier.weight(1f).height(48.dp), RoundedCornerShape(24.dp)) {
+                            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Search, contentDescription = null, tint = t.onSurfaceDim)
+                                Spacer(Modifier.width(10.dp))
+                                BasicTextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = t.onSurface, fontFamily = CrimsonPro, fontSize = 17.sp),
+                                    cursorBrush = SolidColor(t.gold),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    decorationBox = { inner ->
+                                        Box(contentAlignment = Alignment.CenterStart) {
+                                            if (query.isEmpty()) {
+                                                Text("Search your library", color = t.onSurfaceDim, fontFamily = CrimsonPro, fontSize = 17.sp)
                                             }
-                                        },
+                                            inner()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        GlassPanel(Modifier.size(48.dp), CircleShape) {
+                            Box(
+                                Modifier.fillMaxSize().clickable { showCustomise = true },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Filled.Edit, contentDescription = "Customise what books show", tint = t.gold) }
+                        }
+                    }
+
+                    if (allBooks?.isNotEmpty() == true || shelves.isNotEmpty()) {
+                        LazyRow(
+                            Modifier.padding(top = 12.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item { Chip("All", shelfId == null, onClick = { shelfId = null }) }
+                            items(shelves, key = { it.id }) { s ->
+                                Chip(
+                                    s.name, shelfId == s.id,
+                                    onClick = { shelfId = s.id },
+                                    onLongClick = { editShelf = s },
+                                )
+                            }
+                            item { Chip("+ New shelf", false, onClick = { newShelf = true }) }
+                        }
+                    }
+
+                    val loaded = allBooks != null
+                    if (loaded && allBooks.isNullOrEmpty()) {
+                        EmptyState(onAddFiles = addFiles, onAddFolder = addFolder)
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(if (grid) 2 else 1),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = insetBottom(32)),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(shown, key = { it.id }) { b ->
+                                BookCard(b, settings, grid) { onOpenBook(b.id) }
+                            }
+                            if (shown.isEmpty() && loaded) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Text(
+                                        if (q.isNotEmpty()) "Nothing in your library matches “$q”."
+                                        else "This shelf is empty. Open a book and add it to a shelf.",
+                                        color = t.onSurfaceDim,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                                     )
+                                }
+                            }
+                            if (q.isNotEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }) {
+                                    GlassPanel(Modifier.fillMaxWidth()) {
+                                        Column(
+                                            Modifier.fillMaxWidth()
+                                                .clickable {
+                                                    Toast.makeText(context, "Online search arrives in a later update", Toast.LENGTH_SHORT).show()
+                                                }
+                                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                                        ) {
+                                            Text("Search online for “$q”", style = MaterialTheme.typography.bodyLarge, color = t.onSurface)
+                                            Text("Coming soon", style = MaterialTheme.typography.bodySmall, color = t.onSurfaceDim)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    if (q.isEmpty()) {
-                        items(sections, key = { it.id }) { s ->
-                            SectionCard(s, counts[s.id] ?: 0, sharedScope, animScope) { onOpenSection(s.id) }
-                        }
-                    } else {
-                        items(sectionHits, key = { "s-" + it.id }) { s ->
-                            ResultRow(title = s.title, subtitle = "Area ${s.numeral}") { onOpenSection(s.id) }
-                        }
-                        items(hits, key = { "b-" + it.id }) { b ->
-                            ResultRow(title = b.title, subtitle = b.author) { onOpenSub(b.subsectionId) }
-                        }
-                        item {
-                            ResultRow(
-                                title = "Search online for “$q”",
-                                subtitle = "The built-in browser is coming soon",
-                            ) { comingSoon("Online search arrives with the built-in browser") }
-                        }
+                }
+
+                vm.importStatus?.let { msg ->
+                    GlassPanel(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = insetBottom(24)).padding(horizontal = 24.dp),
+                        RoundedCornerShape(24.dp),
+                    ) {
+                        Text(msg, color = t.onSurface, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     }
                 }
+            }
+        }
+    }
+
+    if (showCustomise) {
+        ModalBottomSheet(onDismissRequest = { showCustomise = false }) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+                Text("What books show", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                for ((key, label, _) in AppSettings.displayOptions) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = settings.displayOn(key), onCheckedChange = { settings.updateDisplay(key, it) })
+                    }
+                }
+            }
+        }
+    }
+    if (newShelf) {
+        NameDialog("New shelf", "", onSave = { vm.createShelf(it) }, onDismiss = { newShelf = false })
+    }
+    editShelf?.let { s ->
+        NameDialog(
+            "Edit shelf", s.name,
+            onSave = { vm.renameShelf(s, it) },
+            onDismiss = { editShelf = null },
+            onDelete = {
+                if (shelfId == s.id) shelfId = null
+                vm.deleteShelf(s)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val t = LocalMirrorTheme.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier.clip(shape)
+            .background(if (selected) t.gold.copy(alpha = 0.9f) else t.skyTop.copy(alpha = 0.6f))
+            .border(1.dp, if (selected) t.gold else t.onSurface.copy(alpha = 0.2f), shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) t.skyTop else t.onSurface)
+    }
+}
+
+@Composable
+private fun EmptyState(onAddFiles: () -> Unit, onAddFolder: () -> Unit) {
+    val t = LocalMirrorTheme.current
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        GlassPanel(Modifier.fillMaxWidth(), RoundedCornerShape(28.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Your library is empty", style = MaterialTheme.typography.titleLarge, color = t.onSurface, textAlign = TextAlign.Center)
+                Text(
+                    "Add EPUB, PDF or text files from your phone. Titles, authors and covers are read from the files themselves, offline.",
+                    style = MaterialTheme.typography.bodyMedium, color = t.onSurfaceDim, textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                PillButton("Add books", filled = true, onClick = onAddFiles)
+                PillButton("Add a folder", filled = false, onClick = onAddFolder)
             }
         }
     }
 }
 
 @Composable
-private fun ResultRow(title: String, subtitle: String, onClick: () -> Unit) {
+fun PillButton(label: String, filled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalMirrorTheme.current
-    GlassPanel(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = t.onSurface)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = t.onSurfaceDim)
-        }
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier.fillMaxWidth().clip(shape)
+            .background(if (filled) t.gold else Color.Transparent)
+            .border(1.dp, t.gold, shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (filled) t.skyTop else t.gold)
     }
 }
 
@@ -187,8 +325,8 @@ private fun DrawerSheet(
     settings: AppSettings,
     onProfile: () -> Unit,
     onAddFiles: () -> Unit,
+    onAddFolder: () -> Unit,
     onSettings: () -> Unit,
-    onThroughLine: () -> Unit,
 ) {
     val t = LocalMirrorTheme.current
     ModalDrawerSheet(
@@ -216,7 +354,7 @@ private fun DrawerSheet(
                 Spacer(Modifier.height(14.dp))
                 HorizontalDivider(color = t.onSurface.copy(alpha = 0.14f))
                 DrawerItem("Add files", onAddFiles) { Icon(Icons.Filled.Add, null, tint = t.gold) }
-                DrawerItem("The three questions", onThroughLine) { Text("\u2736", color = t.gold) }
+                DrawerItem("Add folder", onAddFolder) { Icon(Icons.Filled.Add, null, tint = t.gold) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Bright mode", style = MaterialTheme.typography.bodyLarge, color = t.onSurface, modifier = Modifier.weight(1f))
                     Switch(checked = settings.bright, onCheckedChange = { settings.updateBright(it) })
@@ -238,55 +376,5 @@ private fun DrawerItem(label: String, onClick: () -> Unit, icon: @Composable () 
         icon()
         Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, color = t.onSurface)
-    }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun SectionCard(
-    s: SectionEntity,
-    bookCount: Int,
-    sharedScope: SharedTransitionScope,
-    animScope: AnimatedVisibilityScope,
-    onClick: () -> Unit,
-) {
-    val t = LocalMirrorTheme.current
-    var p by remember { mutableFloatStateOf(0f) }
-    val screenH = LocalConfiguration.current.screenHeightDp * LocalDensity.current.density
-    val shape = RoundedCornerShape(22.dp)
-    Box(
-        Modifier.fillMaxWidth().height(200.dp).clip(shape)
-            .border(1.dp, t.gold.copy(alpha = 0.35f), shape)
-            .clickable(onClick = onClick),
-    ) {
-        with(sharedScope) {
-            Scene(
-                sceneFor(s.id),
-                Modifier.matchParentSize()
-                    .sharedElement(rememberSharedContentState("scene-${s.id}"), animScope)
-                    .onGloballyPositioned { c ->
-                        val cy = c.positionInWindow().y + c.size.height / 2f
-                        p = ((cy - screenH / 2f) / (screenH / 2f)).coerceIn(-1f, 1f)
-                    },
-                parallax = { p },
-            )
-        }
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(0.45f to Color.Transparent, 1f to t.skyTop.copy(alpha = 0.88f))
-            )
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
-            Text("AREA ${s.numeral}", style = MaterialTheme.typography.labelSmall, color = t.gold)
-            Spacer(Modifier.height(4.dp))
-            Text(s.title, style = MaterialTheme.typography.titleLarge, color = t.onSurface)
-            Spacer(Modifier.height(2.dp))
-            Text("$bookCount ${if (bookCount == 1) "book" else "books"}", style = MaterialTheme.typography.bodySmall, color = t.onSurfaceDim)
-        }
-        Text(
-            s.kanji, color = t.onSurface.copy(alpha = 0.9f), fontFamily = ShipporiMincho,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
-        )
     }
 }

@@ -4,101 +4,90 @@ import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "sections")
-data class SectionEntity(
-    @PrimaryKey val id: String,
-    val numeral: String,
-    val title: String,
-    val kanji: String,
-    val reading: String,
-    val tagline: String,
-    val asks: String,
-    /** "term|definition" per line */
-    val keyTerms: String,
-    val faces: String,
-    val sortOrder: Int,
-)
-
-@Entity(
-    tableName = "subsections",
-    foreignKeys = [ForeignKey(entity = SectionEntity::class, parentColumns = ["id"], childColumns = ["sectionId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("sectionId")],
-)
-data class SubsectionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val sectionId: String,
-    val title: String,
-    val sortOrder: Int,
-)
-
-@Entity(
-    tableName = "books",
-    foreignKeys = [ForeignKey(entity = SubsectionEntity::class, parentColumns = ["id"], childColumns = ["subsectionId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("subsectionId")],
-)
+@Entity(tableName = "books")
 data class BookEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val subsectionId: Long,
     val title: String,
-    val author: String,
-    /** BookRole.name */
-    val role: String,
-    val why: String,
+    val author: String = "",
+    val description: String = "",
+    /** Comma separated. */
+    val categories: String = "",
+    val language: String = "",
+    val isbn: String = "",
+    val publisher: String = "",
+    /** epub, pdf, txt, html */
+    val format: String,
+    val filePath: String,
+    val coverPath: String? = null,
+    val contentKey: String = "",
     val progress: Float = 0f,
-    val sortOrder: Int,
+    val addedAt: Long = 0,
+    val lastOpenedAt: Long = 0,
 )
 
-data class SectionCount(val sectionId: String, val n: Int)
+@Entity(tableName = "shelves")
+data class ShelfEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Reserved for nested shelves. */
+    val parentId: Long? = null,
+    val sortOrder: Int = 0,
+)
 
-data class BookHit(val id: Long, val title: String, val author: String, val subsectionId: Long)
+@Entity(
+    tableName = "book_shelf",
+    primaryKeys = ["bookId", "shelfId"],
+    foreignKeys = [
+        ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = ShelfEntity::class, parentColumns = ["id"], childColumns = ["shelfId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("shelfId")],
+)
+data class BookShelfRef(val bookId: Long, val shelfId: Long)
 
 @Dao
 interface LibraryDao {
-    @Query("SELECT * FROM sections ORDER BY sortOrder")
-    fun sections(): Flow<List<SectionEntity>>
+    @Query("SELECT * FROM books ORDER BY addedAt DESC")
+    fun books(): Flow<List<BookEntity>>
 
-    @Query("SELECT * FROM sections WHERE id = :id")
-    fun section(id: String): Flow<SectionEntity?>
+    @Query("SELECT b.* FROM books b JOIN book_shelf r ON r.bookId = b.id WHERE r.shelfId = :shelfId ORDER BY b.addedAt DESC")
+    fun booksInShelf(shelfId: Long): Flow<List<BookEntity>>
 
-    @Query("SELECT * FROM subsections WHERE sectionId = :sectionId ORDER BY sortOrder")
-    fun subsections(sectionId: String): Flow<List<SubsectionEntity>>
-
-    @Query("SELECT * FROM subsections WHERE id = :id")
-    fun subsection(id: Long): Flow<SubsectionEntity?>
-
-    @Query("SELECT * FROM books WHERE subsectionId = :subId ORDER BY sortOrder")
-    fun books(subId: Long): Flow<List<BookEntity>>
+    @Query("SELECT * FROM books WHERE id = :id")
+    fun book(id: Long): Flow<BookEntity?>
 
     @Query(
-        "SELECT ss.sectionId AS sectionId, COUNT(b.id) AS n FROM books b " +
-            "JOIN subsections ss ON b.subsectionId = ss.id WHERE b.role != 'SET_ASIDE' GROUP BY ss.sectionId"
+        "SELECT * FROM books WHERE title LIKE '%' || :q || '%' OR author LIKE '%' || :q || '%' " +
+            "OR categories LIKE '%' || :q || '%' ORDER BY title"
     )
-    fun bookCounts(): Flow<List<SectionCount>>
+    fun search(q: String): Flow<List<BookEntity>>
 
-    @Query(
-        "SELECT ss.id AS subId, COUNT(b.id) AS n FROM subsections ss " +
-            "LEFT JOIN books b ON b.subsectionId = ss.id WHERE ss.sectionId = :sectionId GROUP BY ss.id"
-    )
-    fun subsectionCounts(sectionId: String): Flow<List<SubCount>>
+    @Query("SELECT COUNT(*) FROM books WHERE contentKey = :key")
+    suspend fun countByKey(key: String): Int
 
-    @Query(
-        "SELECT id, title, author, subsectionId FROM books " +
-            "WHERE title LIKE '%' || :q || '%' OR author LIKE '%' || :q || '%' ORDER BY title LIMIT 40"
-    )
-    fun search(q: String): Flow<List<BookHit>>
-
-    @Query("SELECT COUNT(*) FROM sections")
-    suspend fun sectionTotal(): Int
-
-    @Insert suspend fun insertSection(s: SectionEntity)
-    @Insert suspend fun insertSubsection(s: SubsectionEntity): Long
     @Insert suspend fun insertBook(b: BookEntity): Long
+    @Update suspend fun updateBook(b: BookEntity)
+    @Delete suspend fun deleteBook(b: BookEntity)
+
+    @Query("SELECT * FROM shelves ORDER BY sortOrder, id")
+    fun shelves(): Flow<List<ShelfEntity>>
+
+    @Insert suspend fun insertShelf(s: ShelfEntity): Long
+    @Update suspend fun updateShelf(s: ShelfEntity)
+    @Delete suspend fun deleteShelf(s: ShelfEntity)
+
+    @Query("SELECT shelfId FROM book_shelf WHERE bookId = :bookId")
+    fun shelfIdsForBook(bookId: Long): Flow<List<Long>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addToShelf(ref: BookShelfRef)
+
+    @Query("DELETE FROM book_shelf WHERE bookId = :bookId AND shelfId = :shelfId")
+    suspend fun removeFromShelf(bookId: Long, shelfId: Long)
 }
 
-data class SubCount(val subId: Long, val n: Int)
-
 @Database(
-    entities = [SectionEntity::class, SubsectionEntity::class, BookEntity::class],
+    entities = [BookEntity::class, ShelfEntity::class, BookShelfRef::class],
     version = 1,
     exportSchema = false,
 )
@@ -108,7 +97,7 @@ abstract class LibraryDb : RoomDatabase() {
     companion object {
         @Volatile private var instance: LibraryDb? = null
         fun get(context: Context): LibraryDb = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDb::class.java, "mirror_library.db")
+            instance ?: Room.databaseBuilder(context.applicationContext, LibraryDb::class.java, "library.db")
                 .build().also { instance = it }
         }
     }

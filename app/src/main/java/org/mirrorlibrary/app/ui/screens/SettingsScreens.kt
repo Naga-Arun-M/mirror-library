@@ -56,7 +56,7 @@ fun SettingsScreen(onBack: () -> Unit, onAppearance: () -> Unit, onPermissions: 
             }
             item { SettingsRow("Appearance", "Themes, bright mode", onAppearance) }
             item { SettingsRow("Files and permissions", "What the app can and cannot access", onPermissions) }
-            item { SettingsRow("About", "The Mirror Library 0.2. Open source, no tracking.", null) }
+            item { SettingsRow("About", "The Mirror Library 0.3. Open source, no tracking.", null) }
         }
         BackButton(onBack, Modifier.padding(start = 16.dp, top = insetTop(8)))
     }

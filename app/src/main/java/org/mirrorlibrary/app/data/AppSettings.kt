@@ -2,6 +2,7 @@ package org.mirrorlibrary.app.data
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,5 +40,29 @@ class AppSettings(context: Context) {
 
     fun bumpProfileImage() {
         profileImageVersion += 1
+    }
+
+    private val display = mutableStateMapOf<String, Boolean>().apply {
+        for ((key, _, def) in displayOptions) put(key, prefs.getBoolean("show_$key", def))
+    }
+
+    fun displayOn(key: String): Boolean = display[key] ?: true
+
+    fun updateDisplay(key: String, value: Boolean) {
+        display[key] = value
+        prefs.edit().putBoolean("show_$key", value).apply()
+    }
+
+    companion object {
+        /** key, label, default */
+        val displayOptions: List<Triple<String, String, Boolean>> = listOf(
+            Triple("cover", "Cover", true),
+            Triple("author", "Author", true),
+            Triple("summary", "Summary", false),
+            Triple("category", "Category", false),
+            Triple("progress", "Reading progress", true),
+            Triple("format", "File type", false),
+            Triple("grid", "Grid view (off = list)", true),
+        )
     }
 }
