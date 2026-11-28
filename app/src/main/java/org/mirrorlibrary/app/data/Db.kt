@@ -50,6 +50,8 @@ data class BookEntity(
 
 data class SectionCount(val sectionId: String, val n: Int)
 
+data class BookHit(val id: Long, val title: String, val author: String, val subsectionId: Long)
+
 @Dao
 interface LibraryDao {
     @Query("SELECT * FROM sections ORDER BY sortOrder")
@@ -78,6 +80,12 @@ interface LibraryDao {
             "LEFT JOIN books b ON b.subsectionId = ss.id WHERE ss.sectionId = :sectionId GROUP BY ss.id"
     )
     fun subsectionCounts(sectionId: String): Flow<List<SubCount>>
+
+    @Query(
+        "SELECT id, title, author, subsectionId FROM books " +
+            "WHERE title LIKE '%' || :q || '%' OR author LIKE '%' || :q || '%' ORDER BY title LIMIT 40"
+    )
+    fun search(q: String): Flow<List<BookHit>>
 
     @Query("SELECT COUNT(*) FROM sections")
     suspend fun sectionTotal(): Int

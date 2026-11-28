@@ -23,7 +23,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import org.mirrorlibrary.app.ui.screens.AppearanceScreen
+import org.mirrorlibrary.app.ui.screens.BookOpening
 import org.mirrorlibrary.app.ui.screens.BooksScreen
+import org.mirrorlibrary.app.ui.screens.PermissionsScreen
+import org.mirrorlibrary.app.ui.screens.ProfileScreen
+import org.mirrorlibrary.app.ui.screens.SettingsScreen
+import org.mirrorlibrary.app.ui.theme.PaperSun
+import org.mirrorlibrary.app.ui.theme.themeById
 import org.mirrorlibrary.app.ui.screens.HomeScreen
 import org.mirrorlibrary.app.ui.screens.SectionScreen
 import org.mirrorlibrary.app.ui.screens.ThroughLineScreen
@@ -39,7 +51,17 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        setContent { MirrorLibraryTheme { App(vm) } }
+        setContent {
+            val s = vm.settings
+            val theme = if (s.bright) PaperSun else themeById(s.themeId)
+            MirrorLibraryTheme(theme) {
+                var introDone by rememberSaveable { mutableStateOf(false) }
+                Box(Modifier.fillMaxSize()) {
+                    App(vm)
+                    if (!introDone) BookOpening(onFinished = { introDone = true })
+                }
+            }
+        }
     }
 }
 
@@ -64,6 +86,9 @@ private fun App(vm: LibraryViewModel) {
                     sharedScope = this@SharedTransitionLayout,
                     animScope = this,
                     onOpenSection = { nav.navigate("section/$it") },
+                    onOpenSub = { nav.navigate("books/$it") },
+                    onProfile = { nav.navigate("profile") },
+                    onSettings = { nav.navigate("settings") },
                     onThroughLine = { nav.navigate("throughline") },
                 )
             }
@@ -89,6 +114,16 @@ private fun App(vm: LibraryViewModel) {
                 BooksScreen(vm = vm, subId = entry.arguments?.getLong("subId") ?: 0L, onBack = { nav.popBackStack() })
             }
             composable("throughline") { ThroughLineScreen(onBack = { nav.popBackStack() }) }
+            composable("profile") { ProfileScreen(vm = vm, onBack = { nav.popBackStack() }) }
+            composable("settings") {
+                SettingsScreen(
+                    onBack = { nav.popBackStack() },
+                    onAppearance = { nav.navigate("appearance") },
+                    onPermissions = { nav.navigate("permissions") },
+                )
+            }
+            composable("appearance") { AppearanceScreen(vm = vm, onBack = { nav.popBackStack() }) }
+            composable("permissions") { PermissionsScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }

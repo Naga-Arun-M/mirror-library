@@ -7,7 +7,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -67,17 +69,19 @@ private class Star(val x: Float, val y: Float, val r: Float, val off: Float)
  * @param parallax returns -1..1; read only while drawing, so scrolling never recomposes.
  */
 @Composable
-fun Scene(spec: SceneSpec, modifier: Modifier = Modifier, parallax: () -> Float = { 0f }) {
+fun Scene(spec: SceneSpec, modifier: Modifier = Modifier, animated: Boolean = true, parallax: () -> Float = { 0f }) {
     val t = LocalMirrorTheme.current
     val inf = rememberInfiniteTransition(label = "scene")
-    val phase by inf.animateFloat(
+    val phaseState: State<Float> = if (animated) inf.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing)), label = "phase",
-    )
-    val tw by inf.animateFloat(
+    ) else remember { mutableFloatStateOf(0.25f) }
+    val phase by phaseState
+    val twState: State<Float> = if (animated) inf.animateFloat(
         initialValue = 0f, targetValue = TWO_PI,
         animationSpec = infiniteRepeatable(tween(7_000, easing = LinearEasing)), label = "twinkle",
-    )
+    ) else remember { mutableFloatStateOf(1.2f) }
+    val tw by twState
     val stars = remember(spec.seed, spec.stars) {
         val rnd = Random(spec.seed * 131)
         List(spec.stars) { Star(rnd.nextFloat(), rnd.nextFloat() * 0.62f, 0.5f + rnd.nextFloat() * 1.3f, rnd.nextFloat() * TWO_PI) }
