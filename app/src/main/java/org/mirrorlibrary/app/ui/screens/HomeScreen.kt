@@ -54,16 +54,8 @@ import kotlinx.coroutines.launch
 import org.mirrorlibrary.app.LibraryViewModel
 import org.mirrorlibrary.app.data.AppSettings
 import org.mirrorlibrary.app.data.ShelfEntity
-import org.mirrorlibrary.app.ui.scene.Motif
-import org.mirrorlibrary.app.ui.scene.Scene
-import org.mirrorlibrary.app.ui.scene.SceneSpec
 import org.mirrorlibrary.app.ui.theme.CrimsonPro
 import org.mirrorlibrary.app.ui.theme.LocalMirrorTheme
-
-private val HomeScene = SceneSpec(
-    seed = 42, moonX = 0.5f, moonY = 0.20f, moonR = 0.24f, ring = true,
-    motif = Motif.TORII, ridgeHeight = 0.13f, stars = 130,
-)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -102,7 +94,7 @@ fun HomeScreen(
     val addFiles = { pickFiles.launch(arrayOf("*/*")) }
     val addFolder = { pickFolder.launch(null) }
 
-    val backdrop: @Composable () -> Unit = remember { { Scene(HomeScene, Modifier.fillMaxSize(), animated = false) } }
+    val backdrop: (@Composable () -> Unit)? = null
     val grid = settings.displayOn("grid")
 
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
@@ -119,7 +111,6 @@ fun HomeScreen(
             },
         ) {
             Box(Modifier.fillMaxSize().background(t.skyTop)) {
-                Scene(HomeScene, Modifier.fillMaxSize())
                 Column(Modifier.fillMaxSize().padding(top = insetTop(12))) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -294,7 +285,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit, onLongCl
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.clip(shape)
-            .background(if (selected) t.gold.copy(alpha = 0.9f) else t.skyTop.copy(alpha = 0.6f))
+            .background(if (selected) t.gold.copy(alpha = 0.9f) else t.surface)
             .border(1.dp, if (selected) t.gold else t.onSurface.copy(alpha = 0.2f), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),

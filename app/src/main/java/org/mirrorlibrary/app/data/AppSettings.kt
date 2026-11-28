@@ -14,7 +14,7 @@ class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("mirror_settings", Context.MODE_PRIVATE)
     val profileImageFile = File(context.filesDir, "profile.jpg")
 
-    var themeId by mutableStateOf(prefs.getString("theme", "blue_moon") ?: "blue_moon")
+    var themeId by mutableStateOf(prefs.getString("theme_v2", "amoled") ?: "amoled")
         private set
     var bright by mutableStateOf(prefs.getBoolean("bright", false))
         private set
@@ -50,9 +50,23 @@ class AppSettings(context: Context) {
             .putString("r_bg", bg).putInt("r_margin", margin).apply()
     }
 
+    private val opts = mutableStateMapOf<String, String>().apply {
+        for ((k, v) in prefs.all) if (k.startsWith("o_") && v is String) put(k.removePrefix("o_"), v)
+    }
+
+    fun opt(key: String, def: String): String = opts[key] ?: def
+    fun flag(key: String, def: Boolean): Boolean = (opts[key] ?: if (def) "1" else "0") == "1"
+
+    fun putOpt(key: String, value: String) {
+        opts[key] = value
+        prefs.edit().putString("o_$key", value).apply()
+    }
+
+    fun putFlag(key: String, value: Boolean) = putOpt(key, if (value) "1" else "0")
+
     fun setTheme(id: String) {
         themeId = id
-        prefs.edit().putString("theme", id).apply()
+        prefs.edit().putString("theme_v2", id).apply()
     }
 
     fun updateBright(value: Boolean) {

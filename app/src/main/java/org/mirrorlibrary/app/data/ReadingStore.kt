@@ -5,6 +5,7 @@ import kotlin.math.abs
 
 data class Bookmark(val location: String, val label: String, val time: Long)
 data class TocItem(val title: String, val loc: String)
+data class Highlight(val id: Long, val chapter: Int, val start: Int, val end: Int, val text: String, val note: String)
 
 /**
  * Where you stopped and your bookmarks, per book. Locations look like:
@@ -17,6 +18,32 @@ class ReadingStore(context: Context) {
 
     fun savePosition(bookId: Long, loc: String) {
         prefs.edit().putString("pos_$bookId", loc).apply()
+    }
+
+    fun highlights(bookId: Long): List<Highlight> {
+        val raw = prefs.getString("hl_$bookId", "") ?: ""
+        return raw.split("\n").mapNotNull { line ->
+            val f = line.split("\t")
+            if (f.size < 6) null else {
+                val id = f[0].toLongOrNull()
+                val ch = f[1].toIntOrNull()
+                val st = f[2].toIntOrNull()
+                val en = f[3].toIntOrNull()
+                if (id == null || ch == null || st == null || en == null) null else Highlight(id, ch, st, en, f[4], f[5])
+            }
+        }
+    }
+
+    fun saveHighlights(bookId: Long, list: List<Highlight>) {
+        fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
+        val raw = list.joinToString("\n") { "${it.id}\t${it.chapter}\t${it.start}\t${it.end}\t${clean(it.text)}\t${clean(it.note)}" }
+        prefs.edit().putString("hl_$bookId", raw).apply()
+    }
+
+    fun seconds(bookId: Long): Long = prefs.getLong("secs_$bookId", 0L)
+
+    fun addSeconds(bookId: Long, s: Long) {
+        prefs.edit().putLong("secs_$bookId", seconds(bookId) + s).apply()
     }
 
     fun bookmarks(bookId: Long): List<Bookmark> {

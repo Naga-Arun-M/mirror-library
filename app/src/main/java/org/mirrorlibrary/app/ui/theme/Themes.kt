@@ -5,6 +5,16 @@ import androidx.compose.ui.graphics.Color
 private fun c(hex: Long) = Color(0xFF000000 or hex)
 private fun ca(argb: Long) = Color(argb)
 
+val Amoled = MirrorTheme(
+    id = "amoled", name = "AMOLED",
+    skyTop = c(0x000000), skyMid = c(0x0A0A0A), skyBottom = c(0x141414),
+    moon = c(0xFFFFFF), moonShade = c(0xCCCCCC), gold = c(0xB5B5B5),
+    ridges = listOf(c(0x262626), c(0x1C1C1C), c(0x121212), c(0x0A0A0A)),
+    waveBase = c(0x0A0A0A), waveLine = c(0x333333), torii = c(0x777777),
+    star = c(0xFFFFFF), mist = ca(0x00FFFFFF),
+    surface = c(0x141414), onSurface = c(0xFFFFFF), onSurfaceDim = c(0x8C8C8C), lotus = c(0xAAAAAA),
+)
+
 val BlueMoon = MirrorTheme(
     id = "blue_moon", name = "Blue Moon",
     skyTop = c(0x0A0F2E), skyMid = c(0x1A1E5A), skyBottom = c(0x3C3B8C),
@@ -96,7 +106,7 @@ val PaperSun = MirrorTheme(
 )
 
 val allThemes = listOf(
-    BlueMoon, MoonlitJungle, DarkGalaxy, OceanWave, LotusLake, DesertNight, Pleroma, EmberTemple, PaperSun,
+    Amoled, BlueMoon, MoonlitJungle, DarkGalaxy, OceanWave, LotusLake, DesertNight, Pleroma, EmberTemple, PaperSun,
 )
 
-fun themeById(id: String): MirrorTheme = allThemes.firstOrNull { it.id == id } ?: BlueMoon
+fun themeById(id: String): MirrorTheme = allThemes.firstOrNull { it.id == id } ?: Amoled

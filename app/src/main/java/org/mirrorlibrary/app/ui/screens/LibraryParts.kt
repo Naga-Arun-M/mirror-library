@@ -118,7 +118,7 @@ fun BookCard(book: BookEntity, settings: AppSettings, grid: Boolean, onClick: ()
 
     Box(
         Modifier.fillMaxWidth().clip(shape)
-            .background(t.skyTop.copy(alpha = 0.62f))
+            .background(t.surface)
             .border(1.dp, t.onSurface.copy(alpha = 0.14f), shape)
             .clickable(onClick = onClick),
     ) {

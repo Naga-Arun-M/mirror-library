@@ -66,12 +66,12 @@ fun BookOpening(onFinished: () -> Unit) {
                 cameraDistance = 16f * density
                 alpha = fade
             }
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B1130), Color(0xFF151B4A), Color(0xFF0B1130)))),
+            .background(Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF0C0C0C), Color(0xFF000000)))),
     ) {
         // spine
         Box(
             Modifier.fillMaxHeight().width(14.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0xFF05081C), Color(0xFF1A2052)))),
+                .background(Brush.horizontalGradient(listOf(Color(0xFF000000), Color(0xFF262626)))),
         )
         // gold frame
         Box(
@@ -83,24 +83,14 @@ fun BookOpening(onFinished: () -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Canvas(Modifier.size(150.dp)) {
-                val r = size.minDimension * 0.34f
-                val c = Offset(size.width / 2, size.height / 2)
-                drawCircle(t.moon, r, c)
-                drawArc(
-                    t.gold, 24f, 318f, false,
-                    Offset(c.x - r * 1.25f, c.y - r * 1.25f), Size(r * 2.5f, r * 2.5f),
-                    style = Stroke(width = r * 0.09f, cap = StrokeCap.Round),
-                )
-            }
             Spacer(Modifier.height(28.dp))
             Text(
                 "THE MIRROR LIBRARY", style = MaterialTheme.typography.headlineMedium,
-                color = Color(0xFFF1E8CF), textAlign = TextAlign.Center,
+                color = Color(0xFFFFFFFF), textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                "A READER'S ATLAS", style = MaterialTheme.typography.labelSmall,
+                "YOUR LIBRARY", style = MaterialTheme.typography.labelSmall,
                 color = t.gold, textAlign = TextAlign.Center,
             )
         }

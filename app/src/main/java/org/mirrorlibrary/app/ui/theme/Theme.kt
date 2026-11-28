@@ -43,7 +43,7 @@ data class MirrorTheme(
     val light: Boolean = false,
 )
 
-val LocalMirrorTheme = staticCompositionLocalOf { BlueMoon }
+val LocalMirrorTheme = staticCompositionLocalOf { Amoled }
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun variable(res: Int, vararg weights: Int) = FontFamily(

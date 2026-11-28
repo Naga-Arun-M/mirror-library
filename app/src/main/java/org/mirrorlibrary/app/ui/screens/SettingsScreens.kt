@@ -104,12 +104,11 @@ private fun ThemeTile(th: MirrorTheme, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Box(
         Modifier.fillMaxWidth().height(132.dp).clip(shape)
-            .background(Brush.verticalGradient(listOf(th.skyTop, th.skyMid, th.skyBottom)))
+            .background(th.skyTop)
             .border(if (selected) 2.5.dp else 1.dp, if (selected) t.gold else t.onSurface.copy(alpha = 0.2f), shape)
             .clickable(onClick = onClick),
     ) {
-        Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(30.dp).clip(CircleShape).background(th.moon))
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(34.dp).background(th.ridges[2].copy(alpha = 0.9f)))
+        Box(Modifier.align(Alignment.TopEnd).padding(14.dp).size(22.dp).clip(CircleShape).background(th.gold))
         Text(
             th.name, style = MaterialTheme.typography.labelLarge, color = th.onSurface,
             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),

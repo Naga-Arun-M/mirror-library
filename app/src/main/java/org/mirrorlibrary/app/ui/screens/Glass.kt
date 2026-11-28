@@ -66,7 +66,7 @@ fun GlassPanel(
                     .blur(blurRadius),
             ) { backdrop() }
         }
-        Box(Modifier.matchParentSize().background(t.surface.copy(alpha = if (t.light) 0.55f else 0.42f)))
+        Box(Modifier.matchParentSize().background(t.surface.copy(alpha = if (backdrop == null) 0.92f else if (t.light) 0.55f else 0.42f)))
         Box(Modifier.matchParentSize().border(1.dp, t.onSurface.copy(alpha = 0.16f), shape))
         content()
     }

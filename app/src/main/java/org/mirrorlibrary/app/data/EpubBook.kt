@@ -10,19 +10,27 @@ import org.xmlpull.v1.XmlPullParser
 class EpubBook private constructor(
     val zip: ZipFile,
     /** Zip paths of the chapters, in reading order. */
-    val spine: List<String>,
-    val toc: List<Entry>,
-) {
-    class Entry(val title: String, val spineIndex: Int)
+    override val spine: List<String>,
+    override val toc: List<TocEntry>,
+) : ReflowSource {
 
-    fun close() {
+    override fun open(path: String): ByteArray? {
+        val entry = zip.getEntry(path) ?: return null
+        return try {
+            zip.getInputStream(entry).use { it.readBytes() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    override fun close() {
         try {
             zip.close()
         } catch (e: Exception) {
         }
     }
 
-    fun titleFor(chapter: Int): String {
+    override fun titleFor(chapter: Int): String {
         val exact = toc.firstOrNull { it.spineIndex == chapter }
         if (exact != null) return exact.title
         val before = toc.lastOrNull { it.spineIndex <= chapter }
@@ -82,7 +90,7 @@ class EpubBook private constructor(
                     .map { MetadataExtractor.resolve(baseDir, it.href) }
                 if (spine.isEmpty()) throw IllegalStateException()
 
-                val toc = mutableListOf<Entry>()
+                val toc = mutableListOf<TocEntry>()
                 val navItem = manifest.firstOrNull { it.properties.split(" ").contains("nav") }
                 val ncxItem = manifest.firstOrNull { it.id == tocId }
                     ?: manifest.firstOrNull { it.mediaType == "application/x-dtbncx+xml" }
@@ -98,12 +106,12 @@ class EpubBook private constructor(
                         for ((title, href) in raw) {
                             if (title.isBlank()) continue
                             val idx = spine.indexOf(MetadataExtractor.resolve(tocDir, href))
-                            if (idx >= 0) toc.add(Entry(title, idx))
+                            if (idx >= 0) toc.add(TocEntry(title, idx))
                         }
                     }
                 }
                 if (toc.isEmpty()) {
-                    for (i in spine.indices) toc.add(Entry("Section ${i + 1}", i))
+                    for (i in spine.indices) toc.add(TocEntry("Section ${i + 1}", i))
                 }
                 return EpubBook(zip, spine, toc)
             } catch (e: Exception) {

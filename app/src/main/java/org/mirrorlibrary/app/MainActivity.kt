@@ -42,6 +42,14 @@ import org.mirrorlibrary.app.ui.theme.MirrorLibraryTheme
 class MainActivity : ComponentActivity() {
     private val vm: LibraryViewModel by viewModels()
 
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val h = org.mirrorlibrary.app.ui.screens.ReaderKeys.onVolume
+            if (h != null && h(keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP)) return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(

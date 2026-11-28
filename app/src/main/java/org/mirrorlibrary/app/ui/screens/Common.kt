@@ -25,7 +25,7 @@ import org.mirrorlibrary.app.ui.theme.LocalMirrorTheme
 @Composable
 fun screenBrush(): Brush {
     val t = LocalMirrorTheme.current
-    return Brush.verticalGradient(listOf(t.skyTop, t.skyTop, t.skyMid.copy(alpha = 0.6f), t.skyTop))
+    return Brush.verticalGradient(listOf(t.skyTop, t.skyTop))
 }
 
 @Composable

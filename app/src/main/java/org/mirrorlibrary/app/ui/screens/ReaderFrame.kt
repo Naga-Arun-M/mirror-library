@@ -9,17 +9,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,14 +34,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import android.content.pm.ActivityInfo
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import org.mirrorlibrary.app.LibraryViewModel
 import org.mirrorlibrary.app.data.AppSettings
 import org.mirrorlibrary.app.data.BookEntity
 import org.mirrorlibrary.app.data.Bookmark
+import org.mirrorlibrary.app.data.Highlight
 import org.mirrorlibrary.app.data.ReadingStore
 import org.mirrorlibrary.app.data.TocItem
 import org.mirrorlibrary.app.data.sameSpot
@@ -111,6 +122,9 @@ fun ReaderFrame(
     onGoto: (String) -> Unit,
     onBack: () -> Unit,
     bottom: @Composable () -> Unit,
+    onSearch: ((String) -> List<TocItem>)? = null,
+    highlights: List<Highlight> = emptyList(),
+    onHighlightEdit: (Highlight, String?) -> Unit = { _, _ -> },
     content: @Composable (onTap: () -> Unit) -> Unit,
 ) {
     val t = LocalMirrorTheme.current
@@ -118,6 +132,26 @@ fun ReaderFrame(
     val bookmarks = remember(book.id) { mutableStateListOf<Bookmark>().apply { addAll(store.bookmarks(book.id)) } }
     var chrome by remember { mutableStateOf(true) }
     var sheet by remember { mutableIntStateOf(0) }
+    var noteFor by remember { mutableStateOf<Highlight?>(null) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<TocItem>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+    val orient = settings.opt("orient", "auto")
+    DisposableEffect(orient) {
+        val a = view.context as? Activity
+        a?.requestedOrientation = when (orient) {
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        onDispose { a?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
 
     LaunchedEffect(Unit) {
         delay(1800)
@@ -160,6 +194,9 @@ fun ReaderFrame(
                     color = palette.fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                 )
+                if (onSearch != null) {
+                    BarButton({ sheet = 3 }) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = palette.fg) }
+                }
                 BookmarkButton(palette, bookmarks, loc) {
                     val here = loc()
                     val existing = bookmarks.firstOrNull { sameSpot(it.location, here) }
@@ -217,18 +254,97 @@ fun ReaderFrame(
                             )
                         }
                     }
-                    item { Spacer(Modifier.height(24.dp)) }
+                }
+                item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+                item { Text("Highlights", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 8.dp)) }
+                if (highlights.isEmpty()) {
+                    item { Text("None yet. Press and hold a word in the text, drag, then choose Highlight.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 24.dp)) }
+                } else {
+                    items(highlights.toList()) { h ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(
+                                h.text, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().clickable { sheet = 0; onGoto("o:${h.chapter}:${h.start}") },
+                            )
+                            if (h.note.isNotBlank()) {
+                                Text(h.note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
+                            }
+                            Row {
+                                Text(
+                                    if (h.note.isBlank()) "Add note" else "Edit note", style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.clickable { noteFor = h }.padding(vertical = 8.dp, horizontal = 4.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    "Delete", style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.clickable { onHighlightEdit(h, null) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+    if (sheet == 3 && onSearch != null) {
+        ModalBottomSheet(onDismissRequest = { sheet = 0 }) {
+            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+                Text("Search in book", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        modifier = Modifier.weight(1f), label = { Text("Word or phrase") },
+                    )
+                    TextButton(onClick = {
+                        val q = query.trim()
+                        if (q.length >= 2) {
+                            searching = true
+                            scope.launch {
+                                results = withContext(Dispatchers.IO) { onSearch(q) }
+                                searching = false
+                            }
+                        }
+                    }) { Text("Search") }
+                }
+                val r = results
+                if (searching) {
+                    Text("Searching\u2026", modifier = Modifier.padding(top = 12.dp))
+                } else if (r != null) {
+                    if (r.isEmpty()) Text("No matches.", modifier = Modifier.padding(top = 12.dp))
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                        items(r) { hit ->
+                            Text(
+                                hit.title, style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.fillMaxWidth().clickable { sheet = 0; onGoto(hit.loc) }.padding(vertical = 10.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+    noteFor?.let { h ->
+        var text by remember(h.id) { mutableStateOf(h.note) }
+        AlertDialog(
+            onDismissRequest = { noteFor = null },
+            title = { Text("Note") },
+            text = { OutlinedTextField(text, { text = it }, minLines = 3) },
+            confirmButton = { TextButton(onClick = { onHighlightEdit(h, text.trim()); noteFor = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { noteFor = null }) { Text("Cancel") } },
+        )
+    }
     if (sheet == 2) {
         ModalBottomSheet(onDismissRequest = { sheet = 0 }) {
-            Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 Text("Reading", style = MaterialTheme.typography.titleMedium)
                 OptionRow(
                     "Text size",
-                    listOf("A−" to -1, "${settings.readerSize}" to 0, "A+" to 1),
+                    listOf("A\u2212" to -1, "${settings.readerSize}" to 0, "A+" to 1),
                     selected = 0,
                 ) { d -> if (d != 0) settings.updateReader(size = (settings.readerSize + d).coerceIn(12, 36)) }
                 OptionRow("Line spacing", listOf("Tight" to 1.35f, "Normal" to 1.55f, "Loose" to 1.85f), settings.readerLine) {
@@ -240,11 +356,24 @@ fun ReaderFrame(
                 OptionRow("Font", listOf("Serif" to "serif", "Sans" to "sans", "Mono" to "mono"), settings.readerFont) {
                     settings.updateReader(font = it)
                 }
+                OptionRow("Bold text", listOf("On" to true, "Off" to false), settings.flag("bold", false)) { settings.putFlag("bold", it) }
+                OptionRow("Justify", listOf("On" to true, "Off" to false), settings.flag("justify", true)) { settings.putFlag("justify", it) }
+                OptionRow("Hyphenation", listOf("On" to true, "Off" to false), settings.flag("hyphen", true)) { settings.putFlag("hyphen", it) }
                 OptionRow(
                     "Background",
                     listOf("Theme" to "theme", "Paper" to "paper", "Sepia" to "sepia", "Black" to "black"),
                     settings.readerBg,
                 ) { settings.updateReader(bg = it) }
+                Text("Controls", style = MaterialTheme.typography.titleMedium)
+                OptionRow("Tap zones", listOf("Normal" to "normal", "Inverted" to "inverted"), settings.opt("tap", "normal")) { settings.putOpt("tap", it) }
+                OptionRow("Swipe to turn page", listOf("On" to true, "Off" to false), settings.flag("swipe", true)) { settings.putFlag("swipe", it) }
+                OptionRow("Volume keys turn page", listOf("On" to true, "Off" to false), settings.flag("vol", true)) { settings.putFlag("vol", it) }
+                OptionRow("Footer", listOf("On" to true, "Off" to false), settings.flag("footer", true)) { settings.putFlag("footer", it) }
+                OptionRow("Orientation", listOf("Auto" to "auto", "Portrait" to "portrait", "Landscape" to "landscape"), settings.opt("orient", "auto")) { settings.putOpt("orient", it) }
+                Text(
+                    "Left edge: slide up or down to change brightness.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }

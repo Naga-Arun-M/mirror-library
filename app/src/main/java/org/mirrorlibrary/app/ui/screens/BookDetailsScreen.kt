@@ -120,7 +120,7 @@ private fun SmallTag(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.clip(shape)
-            .background(if (selected) t.gold else t.skyTop.copy(alpha = 0.55f))
+            .background(if (selected) t.gold else t.surface)
             .border(1.dp, if (selected) t.gold else t.onSurface.copy(alpha = 0.25f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
