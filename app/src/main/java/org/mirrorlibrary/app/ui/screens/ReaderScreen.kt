@@ -176,16 +176,17 @@ private const val READER_JS = """
 (function(){
  var d=document.scrollingElement||document.documentElement;
  var M=window.__ml={};
+ function W(){return document.documentElement.clientWidth||window.innerWidth;}
  function nodes(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);var a=[],n;while(n=w.nextNode())a.push(n);return a;}
- M.pages=function(){return Math.max(1,Math.round(d.scrollWidth/window.innerWidth));};
- M.go=function(p){d.scrollLeft=p*window.innerWidth;};
+ M.pages=function(){return Math.max(1,Math.round(d.scrollWidth/W()));};
+ M.go=function(p){d.scrollLeft=p*W();};
  M.sel=function(){var s=window.getSelection();if(!s||s.rangeCount===0||s.isCollapsed)return null;var r=s.getRangeAt(0);var pre=document.createRange();pre.selectNodeContents(document.body);pre.setEnd(r.startContainer,r.startOffset);var st=pre.toString().length;var t=r.toString();return JSON.stringify({s:st,e:st+t.length,t:t});};
  M.clear=function(){var s=window.getSelection();if(s)s.removeAllRanges();};
  M.mark=function(st,en,id){var ns=nodes(),pos=0;for(var i=0;i<ns.length;i++){var n=ns[i],len=n.nodeValue.length,a=Math.max(st,pos),b=Math.min(en,pos+len);if(a<b){try{var r=document.createRange();r.setStart(n,a-pos);r.setEnd(n,b-pos);var m=document.createElement('mark');m.className='mlhl';m.setAttribute('data-id',id);r.surroundContents(m);}catch(e){}}pos+=len;}};
  M.markAll=function(l){for(var i=0;i<l.length;i++)M.mark(l[i][0],l[i][1],l[i][2]);};
  M.unmark=function(id){var ms=document.querySelectorAll('mark[data-id="'+id+'"]');for(var i=0;i<ms.length;i++){var m=ms[i],p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);p.normalize();}};
- M.pageOf=function(off){var ns=nodes(),pos=0;for(var i=0;i<ns.length;i++){var n=ns[i],len=n.nodeValue.length;if(off<=pos+len&&len>0){var o=Math.max(0,Math.min(len-1,off-pos));var r=document.createRange();r.setStart(n,o);r.setEnd(n,o+1);var rc=r.getClientRects();if(rc.length)return Math.max(0,Math.floor((rc[0].left+d.scrollLeft)/window.innerWidth));return 0;}pos+=len;}return 0;};
- M.pageOfId=function(id){var el=document.getElementById(id);if(!el)el=document.getElementsByName(id)[0];if(!el)return 0;var rc=el.getBoundingClientRect();return Math.max(0,Math.floor((rc.left+d.scrollLeft)/window.innerWidth));};
+ M.pageOf=function(off){var ns=nodes(),pos=0;for(var i=0;i<ns.length;i++){var n=ns[i],len=n.nodeValue.length;if(off<=pos+len&&len>0){var o=Math.max(0,Math.min(len-1,off-pos));var r=document.createRange();r.setStart(n,o);r.setEnd(n,o+1);var rc=r.getClientRects();if(rc.length)return Math.max(0,Math.floor((rc[0].left+d.scrollLeft)/W()));return 0;}pos+=len;}return 0;};
+ M.pageOfId=function(id){var el=document.getElementById(id);if(!el)el=document.getElementsByName(id)[0];if(!el)return 0;var rc=el.getBoundingClientRect();return Math.max(0,Math.floor((rc.left+d.scrollLeft)/W()));};
 })();
 """
 
@@ -203,18 +204,19 @@ private fun reflowCss(p: ReaderPalette, s: org.mirrorlibrary.app.data.AppSetting
     val weight = if (s.flag("bold", false)) 600 else 400
     val align = if (s.flag("justify", true)) "justify" else "left"
     val hyph = if (s.flag("hyphen", true)) "auto" else "manual"
-    return face + "html{height:100vh !important;width:100vw !important;overflow:hidden !important;margin:0 !important;padding:0 !important;" +
+    return face + "html{height:@Hpx !important;width:@Wpx !important;overflow:hidden !important;margin:0 !important;padding:0 !important;" +
         "background:${p.bg.css()} !important;color:${p.fg.css()} !important;}" +
-        "body{height:calc(100vh - ${top + bottom}px) !important;margin:${top}px 0 ${bottom}px 0 !important;padding:0 ${m}px !important;" +
-        "box-sizing:content-box !important;width:calc(100vw - ${2 * m}px) !important;max-width:none !important;" +
-        "column-width:calc(100vw - ${2 * m}px) !important;column-gap:${2 * m}px !important;column-fill:auto !important;" +
+        "body{height:calc(@Hpx - ${top + bottom}px) !important;margin:${top}px 0 ${bottom}px 0 !important;padding:0 ${m}px !important;" +
+        "box-sizing:content-box !important;width:calc(@Wpx - ${2 * m}px) !important;max-width:none !important;" +
+        "column-width:calc(@Wpx - ${2 * m}px) !important;column-gap:${2 * m}px !important;column-fill:auto !important;" +
         "overflow:visible !important;font-family:$family !important;font-size:${s.readerSize}px !important;" +
         "line-height:${s.readerLine} !important;font-weight:$weight !important;text-align:$align !important;" +
         "hyphens:$hyph !important;-webkit-hyphens:$hyph !important;overflow-wrap:break-word;}" +
+        "body{display:block !important;position:static !important;float:none !important;}" +
         "body *{color:inherit !important;background-color:transparent !important;font-family:inherit !important;max-width:100% !important;}" +
         "h1,h2,h3,h4{break-after:avoid;text-align:left !important;}" +
         "a,a *{color:${p.accent.css()} !important;}" +
-        "img,svg,video{max-width:100% !important;max-height:calc(100vh - ${top + bottom + 8}px) !important;height:auto !important;" +
+        "img,svg,video{max-width:100% !important;max-height:calc(@Hpx - ${top + bottom + 8}px) !important;height:auto !important;" +
         "width:auto;object-fit:contain;break-inside:avoid;}" +
         "mark.mlhl{background-color:rgba(255,200,0,0.38) !important;color:inherit !important;}"
 }
@@ -378,7 +380,9 @@ private class ReflowState(val source: ReflowSource, startChapter: Int, startFrac
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
-private fun ReflowWebView(st: ReflowState, css: String, bg: Int) {
+private fun ReflowWebView(st: ReflowState, cssTemplate: String, bg: Int) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val css = cssTemplate.replace("@W", maxWidth.value.toInt().toString()).replace("@H", maxHeight.value.toInt().toString())
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
@@ -504,6 +508,7 @@ private fun ReflowWebView(st: ReflowState, css: String, bg: Int) {
         },
         onRelease = { it.destroy() },
     )
+    }
 }
 
 private fun plainText(html: String): String {
