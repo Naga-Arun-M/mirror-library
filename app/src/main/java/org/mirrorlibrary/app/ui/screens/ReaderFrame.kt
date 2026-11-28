@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -125,6 +126,9 @@ fun ReaderFrame(
     onSearch: ((String) -> List<TocItem>)? = null,
     highlights: List<Highlight> = emptyList(),
     onHighlightEdit: (Highlight, String?) -> Unit = { _, _ -> },
+    progress: () -> Float = { 0f },
+    onSeek: ((Float) -> Unit)? = null,
+    onTurn: ((Int) -> Unit)? = null,
     content: @Composable (onTap: () -> Unit) -> Unit,
 ) {
     val t = LocalMirrorTheme.current
@@ -137,6 +141,21 @@ fun ReaderFrame(
     var results by remember { mutableStateOf<List<TocItem>?>(null) }
     var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val history = remember { mutableStateListOf<String>() }
+    val goto: (String) -> Unit = { l ->
+        history.add(loc())
+        onGoto(l)
+    }
+    var autoSecs by remember { mutableIntStateOf(0) }
+    LaunchedEffect(autoSecs, onTurn) {
+        val turn = onTurn
+        if (autoSecs > 0 && turn != null) {
+            while (true) {
+                delay(autoSecs * 1000L)
+                turn(1)
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -194,9 +213,6 @@ fun ReaderFrame(
                     color = palette.fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                 )
-                if (onSearch != null) {
-                    BarButton({ sheet = 3 }) { Icon(Icons.Filled.Search, contentDescription = "Search", tint = palette.fg) }
-                }
                 BookmarkButton(palette, bookmarks, loc) {
                     val here = loc()
                     val existing = bookmarks.firstOrNull { sameSpot(it.location, here) }
@@ -204,8 +220,7 @@ fun ReaderFrame(
                     else bookmarks.add(0, Bookmark(here, label(), System.currentTimeMillis()))
                     store.saveBookmarks(book.id, bookmarks.toList())
                 }
-                BarButton({ sheet = 2 }) { Text("Aa", color = palette.fg, style = MaterialTheme.typography.titleSmall) }
-                BarButton({ sheet = 1 }) { Icon(Icons.Filled.Menu, contentDescription = "Contents", tint = palette.fg) }
+                BarButton({ sheet = 10 }) { Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = palette.fg) }
             }
         }
 
@@ -221,6 +236,24 @@ fun ReaderFrame(
         }
     }
 
+    if (sheet == 10) {
+        KoMenu(
+            palette = palette, book = book, settings = settings, store = store,
+            hasContents = contents.isNotEmpty(), canSearch = onSearch != null, highlights = highlights,
+            hasHistory = history.isNotEmpty(), progress = progress(), label = label(),
+            autoSecs = autoSecs, canAuto = onTurn != null, canSeek = onSeek != null,
+            onAuto = { autoSecs = it },
+            open = { sheet = it },
+            onClose = { sheet = 0 },
+            onBack = onBack,
+            onPrev = {
+                val l = history.removeAt(history.size - 1)
+                sheet = 0
+                onGoto(l)
+            },
+            onSeek = { f -> history.add(loc()); onSeek?.invoke(f) },
+        )
+    }
     if (sheet == 1) {
         ModalBottomSheet(onDismissRequest = { sheet = 0 }) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(horizontal = 24.dp)) {
@@ -229,7 +262,7 @@ fun ReaderFrame(
                     items(contents) { c ->
                         Text(
                             c.title, style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.fillMaxWidth().clickable { sheet = 0; onGoto(c.loc) }.padding(vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().clickable { sheet = 0; goto(c.loc) }.padding(vertical = 10.dp),
                         )
                     }
                     item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
@@ -243,7 +276,7 @@ fun ReaderFrame(
                             Text(
                                 b.label.ifBlank { "Bookmark" }, style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).clickable { sheet = 0; onGoto(b.location) }.padding(vertical = 8.dp),
+                                modifier = Modifier.weight(1f).clickable { sheet = 0; goto(b.location) }.padding(vertical = 8.dp),
                             )
                             Text(
                                 "Remove", style = MaterialTheme.typography.labelLarge,
@@ -264,7 +297,7 @@ fun ReaderFrame(
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                             Text(
                                 h.text, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth().clickable { sheet = 0; onGoto("o:${h.chapter}:${h.start}") },
+                                modifier = Modifier.fillMaxWidth().clickable { sheet = 0; goto("o:${h.chapter}:${h.start}") },
                             )
                             if (h.note.isNotBlank()) {
                                 Text(h.note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
@@ -317,7 +350,7 @@ fun ReaderFrame(
                         items(r) { hit ->
                             Text(
                                 hit.title, style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.fillMaxWidth().clickable { sheet = 0; onGoto(hit.loc) }.padding(vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth().clickable { sheet = 0; goto(hit.loc) }.padding(vertical = 10.dp),
                             )
                         }
                     }
@@ -341,42 +374,7 @@ fun ReaderFrame(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Reading", style = MaterialTheme.typography.titleMedium)
-                OptionRow(
-                    "Text size",
-                    listOf("A\u2212" to -1, "${settings.readerSize}" to 0, "A+" to 1),
-                    selected = 0,
-                ) { d -> if (d != 0) settings.updateReader(size = (settings.readerSize + d).coerceIn(12, 36)) }
-                OptionRow("Line spacing", listOf("Tight" to 1.35f, "Normal" to 1.55f, "Loose" to 1.85f), settings.readerLine) {
-                    settings.updateReader(line = it)
-                }
-                OptionRow("Margins", listOf("Narrow" to 10, "Normal" to 20, "Wide" to 34), settings.readerMargin) {
-                    settings.updateReader(margin = it)
-                }
-                OptionRow("Font", listOf("Serif" to "serif", "Sans" to "sans", "Mono" to "mono"), settings.readerFont) {
-                    settings.updateReader(font = it)
-                }
-                val fonts = org.mirrorlibrary.app.data.FontStore.list(androidx.compose.ui.platform.LocalContext.current)
-                if (fonts.isNotEmpty()) {
-                    OptionRow("Your fonts", fonts.map { it.substringBeforeLast('.') to "f:$it" }, settings.readerFont) {
-                        settings.updateReader(font = it)
-                    }
-                }
-                OptionRow("Bold text", listOf("On" to true, "Off" to false), settings.flag("bold", false)) { settings.putFlag("bold", it) }
-                OptionRow("Justify", listOf("On" to true, "Off" to false), settings.flag("justify", true)) { settings.putFlag("justify", it) }
-                OptionRow("Hyphenation", listOf("On" to true, "Off" to false), settings.flag("hyphen", true)) { settings.putFlag("hyphen", it) }
-                OptionRow(
-                    "Background",
-                    listOf("Theme" to "theme", "Paper" to "paper", "Sepia" to "sepia", "Black" to "black"),
-                    settings.readerBg,
-                ) { settings.updateReader(bg = it) }
-                Text("Controls", style = MaterialTheme.typography.titleMedium)
-                OptionRow("Tap zones", listOf("Normal" to "normal", "Inverted" to "inverted"), settings.opt("tap", "normal")) { settings.putOpt("tap", it) }
-                OptionRow("Swipe to turn page", listOf("On" to true, "Off" to false), settings.flag("swipe", true)) { settings.putFlag("swipe", it) }
-                OptionRow("Volume keys turn page", listOf("On" to true, "Off" to false), settings.flag("vol", true)) { settings.putFlag("vol", it) }
-                OptionRow("Comics: right to left", listOf("On" to true, "Off" to false), settings.flag("rtl", false)) { settings.putFlag("rtl", it) }
-                OptionRow("Footer", listOf("On" to true, "Off" to false), settings.flag("footer", true)) { settings.putFlag("footer", it) }
-                OptionRow("Orientation", listOf("Auto" to "auto", "Portrait" to "portrait", "Landscape" to "landscape"), settings.opt("orient", "auto")) { settings.putOpt("orient", it) }
+                ReaderSettingsBody(settings)
                 Text(
                     "Left edge: slide up or down to change brightness.",
                     style = MaterialTheme.typography.bodySmall,
@@ -407,5 +405,194 @@ private fun <T> OptionRow(label: String, options: List<Pair<String, T>>, selecte
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReaderSettingsBody(settings: AppSettings) {
+    Text("Reading", style = MaterialTheme.typography.titleMedium)
+    OptionRow(
+        "Text size",
+        listOf("A\u2212" to -1, "${settings.readerSize}" to 0, "A+" to 1),
+        selected = 0,
+    ) { d -> if (d != 0) settings.updateReader(size = (settings.readerSize + d).coerceIn(12, 36)) }
+    OptionRow("Line spacing", listOf("Tight" to 1.35f, "Normal" to 1.55f, "Loose" to 1.85f), settings.readerLine) {
+        settings.updateReader(line = it)
+    }
+    OptionRow("Margins", listOf("Narrow" to 10, "Normal" to 20, "Wide" to 34), settings.readerMargin) {
+        settings.updateReader(margin = it)
+    }
+    OptionRow("Font", listOf("Serif" to "serif", "Sans" to "sans", "Mono" to "mono"), settings.readerFont) {
+        settings.updateReader(font = it)
+    }
+    val fonts = org.mirrorlibrary.app.data.FontStore.list(androidx.compose.ui.platform.LocalContext.current)
+    if (fonts.isNotEmpty()) {
+        OptionRow("Your fonts", fonts.map { it.substringBeforeLast('.') to "f:$it" }, settings.readerFont) {
+            settings.updateReader(font = it)
+        }
+    }
+    OptionRow("Bold text", listOf("On" to true, "Off" to false), settings.flag("bold", false)) { settings.putFlag("bold", it) }
+    OptionRow("Justify", listOf("On" to true, "Off" to false), settings.flag("justify", true)) { settings.putFlag("justify", it) }
+    OptionRow("Hyphenation", listOf("On" to true, "Off" to false), settings.flag("hyphen", true)) { settings.putFlag("hyphen", it) }
+    OptionRow(
+        "Background",
+        listOf("Theme" to "theme", "Paper" to "paper", "Sepia" to "sepia", "Black" to "black"),
+        settings.readerBg,
+    ) { settings.updateReader(bg = it) }
+    Text("Controls", style = MaterialTheme.typography.titleMedium)
+    OptionRow("Page turn effect", listOf("Slide" to "slide", "Page flip" to "flip", "Fade" to "fade", "None" to "none"), settings.opt("anim", "slide")) { settings.putOpt("anim", it) }
+    OptionRow("Tap zones", listOf("Normal" to "normal", "Inverted" to "inverted"), settings.opt("tap", "normal")) { settings.putOpt("tap", it) }
+    OptionRow("Swipe to turn page", listOf("On" to true, "Off" to false), settings.flag("swipe", true)) { settings.putFlag("swipe", it) }
+    OptionRow("Volume keys turn page", listOf("On" to true, "Off" to false), settings.flag("vol", true)) { settings.putFlag("vol", it) }
+    OptionRow("Comics: right to left", listOf("On" to true, "Off" to false), settings.flag("rtl", false)) { settings.putFlag("rtl", it) }
+    OptionRow("Footer", listOf("On" to true, "Off" to false), settings.flag("footer", true)) { settings.putFlag("footer", it) }
+    OptionRow("Orientation", listOf("Auto" to "auto", "Portrait" to "portrait", "Landscape" to "landscape"), settings.opt("orient", "auto")) { settings.putOpt("orient", it) }
+}
+
+@Composable
+private fun KoItem(text: String, sub: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val t = LocalMirrorTheme.current
+    Column(
+        Modifier.fillMaxWidth().then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 12.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = if (enabled) t.onSurface else t.onSurface.copy(alpha = 0.35f))
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = t.onSurface.copy(alpha = 0.6f))
+    }
+    HorizontalDivider(color = t.onSurface.copy(alpha = 0.18f))
+}
+
+private fun fmtTime(sec: Long): String {
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun KoMenu(
+    palette: ReaderPalette, book: BookEntity, settings: AppSettings, store: ReadingStore,
+    hasContents: Boolean, canSearch: Boolean, highlights: List<Highlight>,
+    hasHistory: Boolean, progress: Float, label: String,
+    autoSecs: Int, canAuto: Boolean, canSeek: Boolean,
+    onAuto: (Int) -> Unit, open: (Int) -> Unit, onClose: () -> Unit, onBack: () -> Unit,
+    onPrev: () -> Unit, onSeek: (Float) -> Unit,
+) {
+    val t = LocalMirrorTheme.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var tab by remember { mutableIntStateOf(0) }
+    var gotoDialog by remember { mutableStateOf(false) }
+    var gotoVal by remember { mutableFloatStateOf(progress) }
+    var dictDialog by remember { mutableStateOf(false) }
+    var dictWord by remember { mutableStateOf("") }
+    var dictResult by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    val tabs = listOf("Navigation", "Settings", "Tools", "Search", "Library")
+
+    fun web(url: String) {
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                tabs.forEachIndexed { i, name ->
+                    Column(Modifier.clickable { tab = i }.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            name, style = MaterialTheme.typography.titleSmall,
+                            color = if (tab == i) t.gold else t.onSurface.copy(alpha = 0.7f),
+                        )
+                        Box(Modifier.padding(top = 4.dp).height(2.dp).width(28.dp).background(if (tab == i) t.gold else Color.Transparent))
+                    }
+                }
+            }
+            HorizontalDivider(color = t.onSurface.copy(alpha = 0.3f))
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+                when (tab) {
+                    0 -> {
+                        KoItem("Table of contents", if (hasContents) null else "This file has none", hasContents) { open(1) }
+                        KoItem("Bookmarks", "${store.bookmarks(book.id).size} saved") { open(1) }
+                        KoItem("Highlights and notes", "${highlights.size} saved") { open(1) }
+                        KoItem("Go to position", label, canSeek) { gotoVal = progress; gotoDialog = true }
+                        KoItem(
+                            if (autoSecs > 0) "Autoturn: every $autoSecs s (tap to change)" else "Autoturn: off",
+                            "Turns the page for you while you read", canAuto,
+                        ) { onAuto(when (autoSecs) { 0 -> 15; 15 -> 30; 30 -> 60; else -> 0 }) }
+                        KoItem("Go back to previous location", null, hasHistory) { onPrev() }
+                    }
+                    1 -> {
+                        val night = settings.readerBg == "black"
+                        KoItem("Night mode: " + if (night) "on" else "off", "Pure black page") {
+                            settings.updateReader(bg = if (night) "theme" else "black")
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { ReaderSettingsBody(settings) }
+                    }
+                    2 -> {
+                        val secs = store.seconds(book.id)
+                        KoItem("Reading statistics", "This book: ${fmtTime(secs)} · Today: ${fmtTime(store.daySeconds(0))} · ${(progress * 100).toInt()}% read") { }
+                        KoItem("Export highlights", "${highlights.size} to share as text", highlights.isNotEmpty()) {
+                            val body = book.title + "\n\n" + highlights.joinToString("\n\n") { "\u201C" + it.text + "\u201D" + if (it.note.isNotBlank()) "\n— " + it.note else "" }
+                            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, body)
+                            context.startActivity(android.content.Intent.createChooser(i, "Share highlights").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                        KoItem("Book info", listOf(book.author, book.format.uppercase(), book.publisher).filter { it.isNotBlank() }.joinToString(" · ")) { }
+                    }
+                    3 -> {
+                        KoItem("Search in book", null, canSearch) { open(3) }
+                        KoItem("Dictionary lookup", "Your offline dictionaries") { dictResult = null; dictDialog = true }
+                        KoItem("Wikipedia lookup", "Opens your browser") { dictWord = ""; web("https://en.wikipedia.org/wiki/Special:Search") }
+                        KoItem("Wiktionary", "Opens your browser") { web("https://en.wiktionary.org/") }
+                    }
+                    else -> {
+                        KoItem("Back to library") { onClose(); onBack() }
+                    }
+                }
+            }
+        }
+    }
+
+    if (gotoDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { gotoDialog = false },
+            title = { Text("Go to position") },
+            text = {
+                Column {
+                    Text("${(gotoVal * 100).toInt()}%")
+                    androidx.compose.material3.Slider(value = gotoVal, onValueChange = { gotoVal = it })
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { gotoDialog = false; onClose(); onSeek(gotoVal) }) { Text("Go") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { gotoDialog = false }) { Text("Cancel") } },
+        )
+    }
+    if (dictDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { dictDialog = false },
+            title = { Text("Dictionary") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    androidx.compose.material3.OutlinedTextField(dictWord, { dictWord = it }, singleLine = true, label = { Text("Word") })
+                    val r = dictResult
+                    if (r != null) {
+                        if (r.isEmpty()) Text("Not found.", Modifier.padding(top = 10.dp))
+                        r.forEach { (n, d) ->
+                            Text(n, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp))
+                            Text(d, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    dictResult = org.mirrorlibrary.app.data.Dictionaries.lookup(context, dictWord)
+                }) { Text("Look up") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { dictDialog = false }) { Text("Close") } },
+        )
     }
 }

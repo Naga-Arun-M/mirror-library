@@ -179,7 +179,29 @@ private const val READER_JS = """
  function W(){return document.documentElement.clientWidth||window.innerWidth;}
  function nodes(){var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);var a=[],n;while(n=w.nextNode())a.push(n);return a;}
  M.pages=function(){return Math.max(1,Math.round(d.scrollWidth/W()));};
- M.go=function(p){d.scrollLeft=p*W();};
+ var busy=0;
+ M.go=function(p,a){
+  var x=p*W(),h=document.documentElement,cur=d.scrollLeft;
+  if(!a||a==='none'||Math.abs(x-cur)<2||Math.abs(x-cur)>W()*1.5){h.style.transition='none';h.style.transform='none';h.style.opacity='1';d.scrollLeft=x;return;}
+  var dir=x>cur?1:-1;
+  if(a==='slide'){
+   h.style.transition='none';d.scrollLeft=x;
+   h.style.transform='translateX('+(dir*W()*0.35)+'px)';h.style.opacity='0.2';
+   void h.offsetWidth;
+   h.style.transition='transform 230ms cubic-bezier(.2,.8,.2,1),opacity 230ms ease-out';
+   h.style.transform='translateX(0)';h.style.opacity='1';
+  } else if(a==='fade'){
+   h.style.transition='none';d.scrollLeft=x;h.style.opacity='0';void h.offsetWidth;
+   h.style.transition='opacity 220ms ease-out';h.style.opacity='1';
+  } else {
+   h.style.transition='none';d.scrollLeft=x;
+   h.style.transformOrigin=(dir>0?'left':'right')+' center';
+   h.style.transform='perspective(1500px) rotateY('+(dir>0?-75:75)+'deg)';h.style.opacity='0.3';
+   void h.offsetWidth;
+   h.style.transition='transform 340ms cubic-bezier(.2,.7,.2,1),opacity 340ms ease-out';
+   h.style.transform='perspective(1500px) rotateY(0deg)';h.style.opacity='1';
+  }
+ };
  M.sel=function(){var s=window.getSelection();if(!s||s.rangeCount===0||s.isCollapsed)return null;var r=s.getRangeAt(0);var pre=document.createRange();pre.selectNodeContents(document.body);pre.setEnd(r.startContainer,r.startOffset);var st=pre.toString().length;var t=r.toString();return JSON.stringify({s:st,e:st+t.length,t:t});};
  M.clear=function(){var s=window.getSelection();if(s)s.removeAllRanges();};
  M.mark=function(st,en,id){var ns=nodes(),pos=0;for(var i=0;i<ns.length;i++){var n=ns[i],len=n.nodeValue.length,a=Math.max(st,pos),b=Math.min(en,pos+len);if(a<b){try{var r=document.createRange();r.setStart(n,a-pos);r.setEnd(n,b-pos);var m=document.createElement('mark');m.className='mlhl';m.setAttribute('data-id',id);r.surroundContents(m);}catch(e){}}pos+=len;}};
@@ -296,15 +318,17 @@ private class ReflowState(val source: ReflowSource, startChapter: Int, startFrac
     fun loc(): String = "e:$chapter:${(fraction() * 100).toInt()}"
     fun progress(): Float = (chapter + fraction()) / n
 
-    private fun go(p: Int) {
+    var anim = "slide"
+
+    private fun go(p: Int, animate: Boolean = false) {
         val q = p.coerceIn(0, pages - 1)
         page = q
-        web?.evaluateJavascript("window.__ml&&__ml.go($q)", null)
+        web?.evaluateJavascript("window.__ml&&__ml.go($q,'${if (animate) anim else "none"}')", null)
     }
 
     fun turn(d: Int) {
         val p = page + d
-        if (p in 0 until pages) go(p)
+        if (p in 0 until pages) go(p, true)
         else if (d > 0 && chapter < n - 1) open(chapter + 1, Nav.First)
         else if (d < 0 && chapter > 0) open(chapter - 1, Nav.Last)
     }
@@ -599,6 +623,7 @@ private fun ReflowScreen(vm: LibraryViewModel, book: BookEntity, palette: Reader
         }
     }
     st.onSwipe = { d -> if (swipeOn) st.turn(d) }
+    st.anim = settings.opt("anim", "slide")
     var lookupWord by remember { mutableStateOf<String?>(null) }
     val lookupText = lookupWord
     if (lookupText != null) {
@@ -685,6 +710,9 @@ private fun ReflowScreen(vm: LibraryViewModel, book: BookEntity, palette: Reader
         onGoto = { l -> st.goto(l) },
         onBack = onBack,
         onSearch = { q -> searchBook(source, q) },
+        progress = { st.progress() },
+        onSeek = { f -> st.jumpToProgress(f) },
+        onTurn = { d -> st.turn(d) },
         highlights = highlights,
         onHighlightEdit = { h, note ->
             if (note == null) {
@@ -868,6 +896,9 @@ private fun PdfScreen(vm: LibraryViewModel, book: BookEntity, palette: ReaderPal
     ReaderFrame(
         book = book, palette = palette, settings = settings, store = store,
         loc = { "p:${pager.currentPage}" },
+        progress = { pager.currentPage.toFloat() / maxOf(1, count - 1) },
+        onSeek = { f -> scope.launch { pager.scrollToPage((f * (count - 1)).roundToInt().coerceIn(0, count - 1)) } },
+        onTurn = { d -> turn(d) },
         label = { "Page ${pager.currentPage + 1}" },
         contents = emptyList(),
         onGoto = { l ->
