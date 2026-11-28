@@ -3,6 +3,7 @@ package org.mirrorlibrary.app.data
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,33 @@ class AppSettings(context: Context) {
         private set
     var profileImageVersion by mutableIntStateOf(if (profileImageFile.exists()) 1 else 0)
         private set
+
+    var readerSize by mutableIntStateOf(prefs.getInt("r_size", 19))
+        private set
+    var readerLine by mutableFloatStateOf(prefs.getFloat("r_line", 1.55f))
+        private set
+    var readerFont by mutableStateOf(prefs.getString("r_font", "serif") ?: "serif")
+        private set
+    var readerBg by mutableStateOf(prefs.getString("r_bg", "theme") ?: "theme")
+        private set
+    var readerMargin by mutableIntStateOf(prefs.getInt("r_margin", 20))
+        private set
+
+    fun updateReader(
+        size: Int = readerSize,
+        line: Float = readerLine,
+        font: String = readerFont,
+        bg: String = readerBg,
+        margin: Int = readerMargin,
+    ) {
+        readerSize = size
+        readerLine = line
+        readerFont = font
+        readerBg = bg
+        readerMargin = margin
+        prefs.edit().putInt("r_size", size).putFloat("r_line", line).putString("r_font", font)
+            .putString("r_bg", bg).putInt("r_margin", margin).apply()
+    }
 
     fun setTheme(id: String) {
         themeId = id

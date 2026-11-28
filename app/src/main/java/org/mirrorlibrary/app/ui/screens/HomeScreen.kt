@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +70,7 @@ private val HomeScene = SceneSpec(
 fun HomeScreen(
     vm: LibraryViewModel,
     onOpenBook: (Long) -> Unit,
+    onRead: (Long) -> Unit,
     onProfile: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -87,6 +89,7 @@ fun HomeScreen(
     val q = query.trim()
     val allBooks by vm.books.collectAsStateWithLifecycle()
     val shelves by vm.shelves.collectAsStateWithLifecycle()
+    val recent by vm.recent.collectAsStateWithLifecycle()
     val shown by remember(shelfId, q) { vm.libraryFlow(shelfId, q) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -188,6 +191,25 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            if (q.isEmpty() && shelfId == null && recent.isNotEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "continue") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        GoldLabel("Continue reading")
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(recent, key = { it.id }) { b ->
+                                                Column(
+                                                    Modifier.width(96.dp).clickable { onRead(b.id) },
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    CoverArt(b, Modifier.width(96.dp).height(144.dp))
+                                                    Text(b.title, style = MaterialTheme.typography.bodySmall, color = t.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("${(b.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = t.gold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             items(shown, key = { it.id }) { b ->
                                 BookCard(b, settings, grid) { onOpenBook(b.id) }
                             }

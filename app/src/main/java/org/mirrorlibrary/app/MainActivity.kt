@@ -31,6 +31,7 @@ import org.mirrorlibrary.app.ui.screens.BookDetailsScreen
 import org.mirrorlibrary.app.ui.screens.BookOpening
 import org.mirrorlibrary.app.ui.screens.PermissionsScreen
 import org.mirrorlibrary.app.ui.screens.ProfileScreen
+import org.mirrorlibrary.app.ui.screens.ReaderScreen
 import org.mirrorlibrary.app.ui.screens.SettingsScreen
 import org.mirrorlibrary.app.ui.theme.PaperSun
 import org.mirrorlibrary.app.ui.theme.themeById
@@ -78,6 +79,7 @@ private fun App(vm: LibraryViewModel) {
             HomeScreen(
                 vm = vm,
                 onOpenBook = { nav.navigate("book/$it") },
+                onRead = { nav.navigate("reader/$it") },
                 onProfile = { nav.navigate("profile") },
                 onSettings = { nav.navigate("settings") },
             )
@@ -88,7 +90,14 @@ private fun App(vm: LibraryViewModel) {
             enterTransition = { slideInHorizontally(tween(420)) { it / 5 } + fadeIn(tween(420)) },
             popExitTransition = { slideOutHorizontally(tween(320)) { it / 5 } + fadeOut(tween(320)) },
         ) { entry ->
-            BookDetailsScreen(vm = vm, bookId = entry.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
+            val id = entry.arguments?.getLong("id") ?: 0L
+            BookDetailsScreen(vm = vm, bookId = id, onBack = { nav.popBackStack() }, onRead = { nav.navigate("reader/$id") })
+        }
+        composable(
+            "reader/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            ReaderScreen(vm = vm, bookId = entry.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
         }
         composable("profile") { ProfileScreen(vm = vm, onBack = { nav.popBackStack() }) }
         composable("settings") {

@@ -1,6 +1,5 @@
 package org.mirrorlibrary.app.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.mirrorlibrary.app.LibraryViewModel
@@ -27,9 +25,8 @@ import org.mirrorlibrary.app.ui.theme.LocalMirrorTheme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BookDetailsScreen(vm: LibraryViewModel, bookId: Long, onBack: () -> Unit) {
+fun BookDetailsScreen(vm: LibraryViewModel, bookId: Long, onBack: () -> Unit, onRead: () -> Unit) {
     val t = LocalMirrorTheme.current
-    val context = LocalContext.current
     val book by remember(bookId) { vm.book(bookId) }.collectAsStateWithLifecycle(initialValue = null)
     val shelves by vm.shelves.collectAsStateWithLifecycle()
     val onShelves by remember(bookId) { vm.shelfIds(bookId) }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -54,9 +51,7 @@ fun BookDetailsScreen(vm: LibraryViewModel, bookId: Long, onBack: () -> Unit) {
                         Text(b.format.uppercase(), style = MaterialTheme.typography.labelMedium, color = t.gold)
                     }
                 }
-                PillButton("Read", filled = true, onClick = {
-                    Toast.makeText(context, "The reader arrives in the next update", Toast.LENGTH_SHORT).show()
-                })
+                PillButton(if (b.progress > 0.01f) "Continue reading" else "Read", filled = true, onClick = onRead)
 
                 GoldLabel("About")
                 Text(

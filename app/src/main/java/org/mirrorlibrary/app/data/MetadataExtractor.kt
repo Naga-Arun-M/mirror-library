@@ -83,7 +83,7 @@ object MetadataExtractor {
         }
     }
 
-    private fun rootfilePath(stream: InputStream): String? {
+    internal fun rootfilePath(stream: InputStream): String? {
         val p = Xml.newPullParser()
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(stream, null)
@@ -154,7 +154,7 @@ object MetadataExtractor {
         return Html.fromHtml(s, Html.FROM_HTML_MODE_LEGACY).toString().trim()
     }
 
-    private fun resolve(base: String, href: String): String {
+    internal fun resolve(base: String, href: String): String {
         val decoded = Uri.decode(href.substringBefore('#'))
         val parts = (if (base.isEmpty()) decoded else "$base/$decoded").split('/')
         val out = ArrayList<String>()

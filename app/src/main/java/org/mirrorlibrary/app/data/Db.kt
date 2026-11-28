@@ -62,6 +62,12 @@ interface LibraryDao {
     )
     fun search(q: String): Flow<List<BookEntity>>
 
+    @Query("SELECT * FROM books WHERE lastOpenedAt > 0 AND progress < 0.98 ORDER BY lastOpenedAt DESC LIMIT 12")
+    fun recent(): Flow<List<BookEntity>>
+
+    @Query("UPDATE books SET progress = :p, lastOpenedAt = :t WHERE id = :id")
+    suspend fun setProgress(id: Long, p: Float, t: Long)
+
     @Query("SELECT COUNT(*) FROM books WHERE contentKey = :key")
     suspend fun countByKey(key: String): Int
 

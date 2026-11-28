@@ -29,6 +29,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val books = dao.books().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val recent = dao.recent().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val shelves = dao.shelves().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun libraryFlow(shelfId: Long?, q: String): Flow<List<BookEntity>> = when {
@@ -80,6 +81,12 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleShelf(bookId: Long, shelfId: Long, on: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             if (on) dao.addToShelf(BookShelfRef(bookId, shelfId)) else dao.removeFromShelf(bookId, shelfId)
+        }
+    }
+
+    fun saveProgress(id: Long, progress: Float) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.setProgress(id, progress.coerceIn(0f, 1f), System.currentTimeMillis())
         }
     }
 
