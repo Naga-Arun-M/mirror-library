@@ -29,6 +29,8 @@ object MetadataExtractor {
         when (ext) {
             "epub" -> epub(file, fallbackTitle)
             "pdf" -> pdf(file, fallbackTitle)
+            "cbz" -> cbz(file, fallbackTitle)
+            "fb2" -> fb2(file, fallbackTitle)
             else -> Meta(fallbackTitle)
         }
     } catch (e: Exception) {
@@ -176,6 +178,22 @@ object MetadataExtractor {
         while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    private fun cbz(file: File, fallback: String): Meta {
+        val book = CbzBook.open(file) ?: return Meta(fallback)
+        val bmp = book.decode(0, 600)
+        book.close()
+        return Meta(fallback, cover = bmp)
+    }
+
+    private fun fb2(file: File, fallback: String): Meta {
+        val head = String(file.inputStream().use { it.readBytes().copyOf(minOf(20000, file.length().toInt())) }, Charsets.UTF_8)
+        val title = Regex("<book-title>(.*?)</book-title>", RegexOption.DOT_MATCHES_ALL).find(head)?.groupValues?.get(1)?.trim()
+        val first = Regex("<first-name>(.*?)</first-name>").find(head)?.groupValues?.get(1)?.trim() ?: ""
+        val last = Regex("<last-name>(.*?)</last-name>").find(head)?.groupValues?.get(1)?.trim() ?: ""
+        val lang = Regex("<lang>(.*?)</lang>").find(head)?.groupValues?.get(1)?.trim() ?: ""
+        return Meta(title?.takeIf { it.isNotEmpty() } ?: fallback, author = "$first $last".trim(), language = lang)
     }
 
     private fun pdf(file: File, fallback: String): Meta {

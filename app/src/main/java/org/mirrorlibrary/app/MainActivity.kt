@@ -33,6 +33,10 @@ import org.mirrorlibrary.app.ui.screens.PermissionsScreen
 import org.mirrorlibrary.app.ui.screens.ProfileScreen
 import org.mirrorlibrary.app.ui.screens.ReaderScreen
 import org.mirrorlibrary.app.ui.screens.SettingsScreen
+import org.mirrorlibrary.app.ui.screens.DictionariesScreen
+import org.mirrorlibrary.app.ui.screens.FontsScreen
+import org.mirrorlibrary.app.ui.screens.StatsScreen
+import org.mirrorlibrary.app.ui.screens.OpdsScreen
 import org.mirrorlibrary.app.ui.theme.PaperSun
 import org.mirrorlibrary.app.ui.theme.themeById
 import org.mirrorlibrary.app.ui.screens.HomeScreen
@@ -113,8 +117,16 @@ private fun App(vm: LibraryViewModel) {
                 onBack = { nav.popBackStack() },
                 onAppearance = { nav.navigate("appearance") },
                 onPermissions = { nav.navigate("permissions") },
+                onDictionaries = { nav.navigate("dicts") },
+                onFonts = { nav.navigate("fonts") },
+                onStats = { nav.navigate("stats") },
+                onCatalogs = { nav.navigate("catalogs") },
             )
         }
+        composable("dicts") { DictionariesScreen(onBack = { nav.popBackStack() }) }
+        composable("fonts") { FontsScreen(onBack = { nav.popBackStack() }) }
+        composable("stats") { StatsScreen(vm = vm, onBack = { nav.popBackStack() }) }
+        composable("catalogs") { OpdsScreen(vm = vm, onBack = { nav.popBackStack() }) }
         composable("appearance") { AppearanceScreen(vm = vm, onBack = { nav.popBackStack() }) }
         composable("permissions") { PermissionsScreen(onBack = { nav.popBackStack() }) }
     }

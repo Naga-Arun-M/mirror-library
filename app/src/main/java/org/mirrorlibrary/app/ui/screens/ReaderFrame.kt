@@ -356,6 +356,12 @@ fun ReaderFrame(
                 OptionRow("Font", listOf("Serif" to "serif", "Sans" to "sans", "Mono" to "mono"), settings.readerFont) {
                     settings.updateReader(font = it)
                 }
+                val fonts = org.mirrorlibrary.app.data.FontStore.list(androidx.compose.ui.platform.LocalContext.current)
+                if (fonts.isNotEmpty()) {
+                    OptionRow("Your fonts", fonts.map { it.substringBeforeLast('.') to "f:$it" }, settings.readerFont) {
+                        settings.updateReader(font = it)
+                    }
+                }
                 OptionRow("Bold text", listOf("On" to true, "Off" to false), settings.flag("bold", false)) { settings.putFlag("bold", it) }
                 OptionRow("Justify", listOf("On" to true, "Off" to false), settings.flag("justify", true)) { settings.putFlag("justify", it) }
                 OptionRow("Hyphenation", listOf("On" to true, "Off" to false), settings.flag("hyphen", true)) { settings.putFlag("hyphen", it) }
@@ -368,6 +374,7 @@ fun ReaderFrame(
                 OptionRow("Tap zones", listOf("Normal" to "normal", "Inverted" to "inverted"), settings.opt("tap", "normal")) { settings.putOpt("tap", it) }
                 OptionRow("Swipe to turn page", listOf("On" to true, "Off" to false), settings.flag("swipe", true)) { settings.putFlag("swipe", it) }
                 OptionRow("Volume keys turn page", listOf("On" to true, "Off" to false), settings.flag("vol", true)) { settings.putFlag("vol", it) }
+                OptionRow("Comics: right to left", listOf("On" to true, "Off" to false), settings.flag("rtl", false)) { settings.putFlag("rtl", it) }
                 OptionRow("Footer", listOf("On" to true, "Off" to false), settings.flag("footer", true)) { settings.putFlag("footer", it) }
                 OptionRow("Orientation", listOf("Auto" to "auto", "Portrait" to "portrait", "Landscape" to "landscape"), settings.opt("orient", "auto")) { settings.putOpt("orient", it) }
                 Text(

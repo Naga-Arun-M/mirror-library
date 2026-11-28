@@ -24,7 +24,7 @@ import org.mirrorlibrary.app.ui.theme.MirrorTheme
 import org.mirrorlibrary.app.ui.theme.allThemes
 
 @Composable
-private fun SettingsRow(title: String, subtitle: String, onClick: (() -> Unit)?) {
+internal fun SettingsRow(title: String, subtitle: String, onClick: (() -> Unit)?) {
     val t = LocalMirrorTheme.current
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -41,7 +41,10 @@ private fun SettingsRow(title: String, subtitle: String, onClick: (() -> Unit)?)
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAppearance: () -> Unit, onPermissions: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit, onAppearance: () -> Unit, onPermissions: () -> Unit,
+    onDictionaries: () -> Unit, onFonts: () -> Unit, onStats: () -> Unit, onCatalogs: () -> Unit,
+) {
     val t = LocalMirrorTheme.current
     Box(Modifier.fillMaxSize().background(screenBrush())) {
         LazyColumn(
@@ -55,8 +58,12 @@ fun SettingsScreen(onBack: () -> Unit, onAppearance: () -> Unit, onPermissions: 
                 Spacer(Modifier.height(18.dp))
             }
             item { SettingsRow("Appearance", "Themes, bright mode", onAppearance) }
+            item { SettingsRow("Online catalogs", "Project Gutenberg, Standard Ebooks, your own OPDS", onCatalogs) }
+            item { SettingsRow("Reading statistics", "Time read, books finished", onStats) }
+            item { SettingsRow("Dictionaries", "Offline StarDict lookup", onDictionaries) }
+            item { SettingsRow("Fonts", "Add your own reading fonts", onFonts) }
             item { SettingsRow("Files and permissions", "What the app can and cannot access", onPermissions) }
-            item { SettingsRow("About", "The Mirror Library 0.4. Open source, no tracking.", null) }
+            item { SettingsRow("About", "The Mirror Library 0.6. Reader ideas from KOReader. Open source, no tracking.", null) }
         }
         BackButton(onBack, Modifier.padding(start = 16.dp, top = insetTop(8)))
     }

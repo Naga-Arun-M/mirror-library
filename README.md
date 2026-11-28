@@ -18,5 +18,13 @@ Reader (EPUB, PDF, text) → optional online metadata (Open Library) → writing
 ## Build
 GitHub Actions builds the APK on every push. Tag `vX.Y.Z` to publish a release.
 
+## 0.6
+
+- Offline StarDict dictionaries with Look up on selected text
+- Your own fonts (.ttf, .otf, .woff) in the reader
+- Reading statistics (time per day and per book)
+- Comics (CBZ, right-to-left option) and FB2 books
+- Online catalogs over OPDS (Project Gutenberg, Standard Ebooks, your own). This is the only part that uses the network.
+
 ## Credits
 The reading features are inspired by [KOReader](https://github.com/koreader/koreader), the excellent open-source document reader. Mirror Library is an independent app with its own code and its own look; thank you to the KOReader project and its contributors for showing what a great reader can be.

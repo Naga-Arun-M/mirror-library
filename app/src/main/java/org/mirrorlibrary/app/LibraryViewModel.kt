@@ -46,6 +46,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         runImport("Importing…") { importer.importUris(uris) }
     }
 
+    fun importDownloaded(file: java.io.File) {
+        runImport("Adding ${file.nameWithoutExtension}…") {
+            val r = importer.importUris(listOf(Uri.fromFile(file)))
+            file.delete()
+            r
+        }
+    }
+
     fun importFolder(uri: Uri) = runImport("Scanning folder…") { importer.importTree(uri) }
 
     private fun runImport(startMsg: String, work: suspend () -> Importer.Result) {

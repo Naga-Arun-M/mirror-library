@@ -30,7 +30,11 @@ class TextBook private constructor(private val chunks: List<String>) : ReflowSou
     companion object {
         fun fromFile(file: File, format: String): TextBook? {
             var raw = file.readText(Charsets.UTF_8)
-            if (format == "html") {
+            if (format == "fb2") {
+                raw = raw.replace(Regex("(?s)<binary.*?</binary>"), "")
+                    .replace(Regex("</(p|title|subtitle|v|empty-line)>"), "\n\n")
+                raw = android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+            } else if (format == "html") {
                 raw = android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
             }
             val paras = raw.replace("\r\n", "\n").split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }

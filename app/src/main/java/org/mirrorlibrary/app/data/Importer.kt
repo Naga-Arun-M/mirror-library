@@ -27,7 +27,7 @@ class Importer(private val context: Context, private val dao: LibraryDao) {
         }
     }
 
-    private val supported = setOf("epub", "pdf", "txt", "md", "html", "htm")
+    private val supported = setOf("epub", "pdf", "txt", "md", "html", "htm", "cbz", "fb2")
 
     suspend fun importUris(uris: List<Uri>): Result {
         val r = Result()

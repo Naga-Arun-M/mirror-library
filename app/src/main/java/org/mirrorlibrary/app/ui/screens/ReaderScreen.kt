@@ -26,6 +26,8 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -79,6 +81,8 @@ import org.mirrorlibrary.app.data.*
 
 private class Loaded<T>(val value: T?)
 
+private class PageSource(val pageCount: Int, val key: String, val render: (Int, Int) -> android.graphics.Bitmap?, val close: () -> Unit)
+
 /** MainActivity forwards the volume keys here while a book is open. Return true if handled. */
 object ReaderKeys {
     var onVolume: ((Boolean) -> Boolean)? = null
@@ -115,7 +119,7 @@ fun ReaderScreen(vm: LibraryViewModel, bookId: Long, onBack: () -> Unit) {
             }
         }
     }
-    if (book.format == "pdf") PdfScreen(vm, book, palette, store, onBack)
+    if (book.format == "pdf" || book.format == "cbz") PdfScreen(vm, book, palette, store, onBack)
     else ReflowScreen(vm, book, palette, store, onBack)
 }
 
@@ -189,15 +193,17 @@ private fun reflowCss(p: ReaderPalette, s: org.mirrorlibrary.app.data.AppSetting
     val family = when (s.readerFont) {
         "sans" -> "'Roboto','Noto Sans',sans-serif"
         "mono" -> "'Roboto Mono','Droid Sans Mono',monospace"
-        else -> "Georgia,'Noto Serif',serif"
+        else -> if (s.readerFont.startsWith("f:")) "'MLCustom',Georgia,serif" else "Georgia,'Noto Serif',serif"
     }
+    val face = if (s.readerFont.startsWith("f:"))
+        "@font-face{font-family:'MLCustom';src:url('https://epub.local/__font/" + Uri.encode(s.readerFont.removePrefix("f:")) + "');}" else ""
     val m = s.readerMargin + 6
     val top = 22
     val bottom = 14
     val weight = if (s.flag("bold", false)) 600 else 400
     val align = if (s.flag("justify", true)) "justify" else "left"
     val hyph = if (s.flag("hyphen", true)) "auto" else "manual"
-    return "html{height:100vh !important;width:100vw !important;overflow:hidden !important;margin:0 !important;padding:0 !important;" +
+    return face + "html{height:100vh !important;width:100vw !important;overflow:hidden !important;margin:0 !important;padding:0 !important;" +
         "background:${p.bg.css()} !important;color:${p.fg.css()} !important;}" +
         "body{height:calc(100vh - ${top + bottom}px) !important;margin:${top}px 0 ${bottom}px 0 !important;padding:0 ${m}px !important;" +
         "box-sizing:content-box !important;width:calc(100vw - ${2 * m}px) !important;max-width:none !important;" +
@@ -442,6 +448,10 @@ private fun ReflowWebView(st: ReflowState, css: String, bg: Int) {
                     val url = request.url
                     if (url.host != "epub.local") return blocked(403)
                     val path = (url.path ?: "").trimStart('/')
+                    if (path.startsWith("__font/")) {
+                        val ff = File(FontStore.dir(view.context), path.removePrefix("__font/").replace("/", ""))
+                        return if (ff.exists()) WebResourceResponse("application/octet-stream", null, 200, "OK", emptyMap(), ff.inputStream()) else blocked(404)
+                    }
                     val bytes = st.source.open(path) ?: return blocked(404)
                     val ext = path.substringAfterLast('.', "").lowercase()
                     return try {
@@ -584,6 +594,40 @@ private fun ReflowScreen(vm: LibraryViewModel, book: BookEntity, palette: Reader
         }
     }
     st.onSwipe = { d -> if (swipeOn) st.turn(d) }
+    var lookupWord by remember { mutableStateOf<String?>(null) }
+    val lookupText = lookupWord
+    if (lookupText != null) {
+        val results = remember(lookupText) { Dictionaries.lookup(context, lookupText) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { lookupWord = null },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { lookupWord = null }) { Text("Close") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    lookupWord = null
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://en.wiktionary.org/wiki/" + Uri.encode(lookupText.lowercase())))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (ex: Exception) {
+                    }
+                }) { Text("Wiktionary") }
+            },
+            title = { Text(lookupText) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (results.isEmpty()) Text("Not found in your dictionaries.")
+                    results.forEach { (name, def) ->
+                        Text(name, style = MaterialTheme.typography.labelMedium)
+                        Text(def, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+            },
+        )
+    }
     st.onSelection = { action, s, e, text ->
         when (action) {
             "highlight" -> {
@@ -598,7 +642,11 @@ private fun ReflowScreen(vm: LibraryViewModel, book: BookEntity, palette: Reader
                 Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                 st.web?.evaluateJavascript("__ml.clear()", null)
             }
-            "lookup", "web" -> {
+            "lookup" -> {
+                lookupWord = text.trim().take(60).trim { !it.isLetterOrDigit() }.ifEmpty { text.trim().take(60) }
+                st.web?.evaluateJavascript("__ml.clear()", null)
+            }
+            "web" -> {
                 val word = text.trim().take(80)
                 val uri = if (action == "lookup") "https://en.wiktionary.org/wiki/" + Uri.encode(word.lowercase())
                 else "https://duckduckgo.com/?q=" + Uri.encode(word)
@@ -700,13 +748,13 @@ private val invertFilter = ColorFilter.colorMatrix(
 )
 
 @Composable
-private fun PdfPageView(doc: PdfDoc, index: Int, widthPx: Int, invert: Boolean, onZoom: (Boolean) -> Unit) {
-    val key = "${doc.key}:$index:$widthPx"
+private fun PdfPageView(docKey: String, render: (Int, Int) -> android.graphics.Bitmap?, index: Int, widthPx: Int, invert: Boolean, onZoom: (Boolean) -> Unit) {
+    val key = "$docKey:$index:$widthPx"
     val bmp by produceState<ImageBitmap?>(PageCache.cache.get(key), key) {
         if (value == null) {
             val r = withContext(Dispatchers.IO) {
                 try {
-                    doc.render(index, widthPx).asImageBitmap()
+                    render(index, widthPx)?.asImageBitmap()
                 } catch (e: Exception) {
                     null
                 }
@@ -758,18 +806,24 @@ private fun PdfPageView(doc: PdfDoc, index: Int, widthPx: Int, invert: Boolean, 
 @Composable
 private fun PdfScreen(vm: LibraryViewModel, book: BookEntity, palette: ReaderPalette, store: ReadingStore, onBack: () -> Unit) {
     val settings = vm.settings
-    val opened by produceState<Loaded<PdfDoc>?>(null, book.id) {
-        value = Loaded(withContext(Dispatchers.IO) { PdfDoc.open(File(book.filePath)) })
+    val opened by produceState<Loaded<PageSource>?>(null, book.id) {
+        value = Loaded(withContext(Dispatchers.IO) {
+            if (book.format == "cbz") CbzBook.open(File(book.filePath))?.let { c ->
+                PageSource(c.pageCount, book.filePath, { i, w -> c.decode(i, w) }, { c.close() })
+            } else PdfDoc.open(File(book.filePath))?.let { d ->
+                PageSource(d.pageCount, d.key, { i, w -> d.render(i, w) }, { d.close() })
+            }
+        })
     }
     val openedNow = opened
-    DisposableEffect(openedNow) { onDispose { openedNow?.value?.close() } }
+    DisposableEffect(openedNow) { onDispose { openedNow?.value?.close?.invoke() } }
     if (openedNow == null) {
         Box(Modifier.fillMaxSize().background(palette.bg))
         return
     }
     val doc = openedNow.value
     if (doc == null || doc.pageCount == 0) {
-        ReaderMessage("This PDF could not be opened.", palette, onBack)
+        ReaderMessage("This file could not be opened.", palette, onBack)
         return
     }
     val count = doc.pageCount
@@ -784,6 +838,7 @@ private fun PdfScreen(vm: LibraryViewModel, book: BookEntity, palette: ReaderPal
     val widthPx = minOf(1500, (LocalConfiguration.current.screenWidthDp * density * 1.3f).toInt())
     val inverted = settings.opt("tap", "normal") == "inverted"
     val swipeOn = settings.flag("swipe", true)
+    val rtl = book.format == "cbz" && settings.flag("rtl", false)
 
     fun turn(d: Int) {
         val p = (pager.currentPage + d).coerceIn(0, count - 1)
@@ -839,7 +894,7 @@ private fun PdfScreen(vm: LibraryViewModel, book: BookEntity, palette: ReaderPal
                 },
             ) {
                 HorizontalPager(state = pager, userScrollEnabled = swipeOn && !zoomed, beyondViewportPageCount = 1) { i ->
-                    PdfPageView(doc, i, widthPx, invert = !palette.light) { zoomed = it }
+                    PdfPageView(doc.key, doc.render, if (rtl) count - 1 - i else i, widthPx, invert = !palette.light && book.format != "cbz") { zoomed = it }
                 }
             }
             if (settings.flag("footer", true)) {

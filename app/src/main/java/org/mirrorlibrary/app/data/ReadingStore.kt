@@ -42,9 +42,21 @@ class ReadingStore(context: Context) {
 
     fun seconds(bookId: Long): Long = prefs.getLong("secs_$bookId", 0L)
 
+    private fun today(): String = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+
     fun addSeconds(bookId: Long, s: Long) {
-        prefs.edit().putLong("secs_$bookId", seconds(bookId) + s).apply()
+        val day = "day_" + today()
+        prefs.edit().putLong("secs_$bookId", seconds(bookId) + s).putLong(day, prefs.getLong(day, 0L) + s).apply()
     }
+
+    fun daySeconds(offsetDays: Int): Long {
+        val c = java.util.Calendar.getInstance()
+        c.add(java.util.Calendar.DAY_OF_YEAR, -offsetDays)
+        val key = "day_" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(c.time)
+        return prefs.getLong(key, 0L)
+    }
+
+    fun totalSeconds(): Long = prefs.all.entries.filter { it.key.startsWith("secs_") }.sumOf { (it.value as? Long) ?: 0L }
 
     fun bookmarks(bookId: Long): List<Bookmark> {
         val raw = prefs.getString("bm_$bookId", "") ?: ""
