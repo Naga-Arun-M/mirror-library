@@ -219,7 +219,7 @@ private fun DrawerSheet(
                 DrawerItem("The three questions", onThroughLine) { Text("\u2736", color = t.gold) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Bright mode", style = MaterialTheme.typography.bodyLarge, color = t.onSurface, modifier = Modifier.weight(1f))
-                    Switch(checked = settings.bright, onCheckedChange = { settings.setBright(it) })
+                    Switch(checked = settings.bright, onCheckedChange = { settings.updateBright(it) })
                 }
                 HorizontalDivider(color = t.onSurface.copy(alpha = 0.14f))
                 DrawerItem("Settings", onSettings) { Icon(Icons.Filled.Settings, null, tint = t.gold) }

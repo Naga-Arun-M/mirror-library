@@ -117,7 +117,7 @@ fun ProfileScreen(vm: LibraryViewModel, onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { settings.setProfileName(draft); editingName = false }) { Text("Save", color = t.gold) }
+                TextButton(onClick = { settings.updateProfileName(draft); editingName = false }) { Text("Save", color = t.gold) }
             },
             dismissButton = { TextButton(onClick = { editingName = false }) { Text("Cancel", color = t.onSurfaceDim) } },
         )

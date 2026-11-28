@@ -26,12 +26,12 @@ class AppSettings(context: Context) {
         prefs.edit().putString("theme", id).apply()
     }
 
-    fun setBright(value: Boolean) {
+    fun updateBright(value: Boolean) {
         bright = value
         prefs.edit().putBoolean("bright", value).apply()
     }
 
-    fun setProfileName(name: String) {
+    fun updateProfileName(name: String) {
         val clean = name.trim().ifEmpty { "Reader" }
         profileName = clean
         prefs.edit().putString("name", clean).apply()

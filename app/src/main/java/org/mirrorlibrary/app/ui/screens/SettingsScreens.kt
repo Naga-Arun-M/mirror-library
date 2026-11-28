@@ -90,7 +90,7 @@ fun AppearanceScreen(vm: LibraryViewModel, onBack: () -> Unit) {
             items(allThemes, key = { it.id }) { th ->
                 ThemeTile(th, selected = if (settings.bright) th.id == "paper_sun" else settings.themeId == th.id) {
                     settings.setTheme(th.id)
-                    settings.setBright(false)
+                    settings.updateBright(false)
                 }
             }
         }
