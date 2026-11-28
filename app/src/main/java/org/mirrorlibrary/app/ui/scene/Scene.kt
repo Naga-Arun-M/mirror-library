@@ -131,7 +131,7 @@ private fun DrawScope.drawMoon(t: MirrorTheme, spec: SceneSpec, p: Float) {
     if (spec.ring) {
         val rr = r * 1.22f
         drawArc(
-            color = t.gold, startAngle = 24f, sweep = 318f, useCenter = false,
+            color = t.gold, startAngle = 24f, sweepAngle = 318f, useCenter = false,
             topLeft = Offset(c.x - rr, c.y - rr), size = Size(rr * 2, rr * 2),
             style = Stroke(width = r * 0.08f, cap = StrokeCap.Round),
         )
