@@ -128,4 +128,19 @@ object Opds {
         }
         return out
     }
+
+    /** Downloads a direct link to a book file. Returns null if it is not a supported format. */
+    fun downloadUrl(url: String, dir: File): File? {
+        val raw = java.net.URLDecoder.decode(url.substringBefore('?').substringAfterLast('/'), "UTF-8")
+        val ext = raw.substringAfterLast('.', "").lowercase()
+        if (ext !in setOf("epub", "pdf", "cbz", "fb2", "txt", "html", "htm", "md")) return null
+        val out = File(dir.apply { mkdirs() }, raw.replace(Regex("[^A-Za-z0-9 ._-]"), "_").take(100))
+        val c = open(url)
+        try {
+            c.inputStream.use { i -> out.outputStream().use { i.copyTo(it) } }
+        } finally {
+            c.disconnect()
+        }
+        return out
+    }
 }

@@ -272,3 +272,57 @@ fun OpdsScreen(vm: LibraryViewModel, onBack: () -> Unit) {
         )
     }
 }
+
+@Composable
+fun AddBooksScreen(vm: LibraryViewModel, onBack: () -> Unit, onCatalogs: () -> Unit) {
+    val context = LocalContext.current
+    val t = LocalMirrorTheme.current
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf("") }
+    var help by remember { mutableStateOf(false) }
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        vm.importFiles(uris)
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) vm.importFolder(uri)
+    }
+    ExtraFrame("ADD BOOKS", "Add books", onBack) {
+        item {
+            OutlinedTextField(
+                link, { link = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Paste a link to a book file") },
+            )
+            TextButton(onClick = {
+                val u = link.trim()
+                if (u.startsWith("http")) {
+                    scope.launch {
+                        val f = withContext(Dispatchers.IO) {
+                            try {
+                                Opds.downloadUrl(u, File(context.cacheDir, "opds"))
+                            } catch (e: Exception) {
+                                null
+                            }
+                        }
+                        if (f != null) {
+                            vm.importDownloaded(f)
+                            link = ""
+                        } else Toast.makeText(context, "That link is not a book file I can open", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }) { Text("Download") }
+            Spacer(Modifier.height(6.dp))
+        }
+        item { SettingsRow("From files", "Pick books from your phone") { pickFiles.launch(arrayOf("*/*")) } }
+        item { SettingsRow("From a folder", "Add everything inside a folder") { pickFolder.launch(null) } }
+        item { SettingsRow("Book catalogs", "Free libraries: Gutenberg, Standard Ebooks, your own") { onCatalogs() } }
+        item { SettingsRow("How to add books", if (help) "Tap to close" else "Tap to read") { help = !help } }
+        if (help) item {
+            Text(
+                "Copy books to your phone from a computer with USB or any file manager, or download them in your browser. " +
+                    "Then use From files or From a folder. Books are copied into the app, so you can delete the originals.\n\n" +
+                    "Supported: EPUB, PDF, FB2, CBZ comics, TXT, MD and HTML.",
+                style = MaterialTheme.typography.bodyMedium, color = t.onSurfaceDim, modifier = Modifier.padding(8.dp),
+            )
+        }
+    }
+}

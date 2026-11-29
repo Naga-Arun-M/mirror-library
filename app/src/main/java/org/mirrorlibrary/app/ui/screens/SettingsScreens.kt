@@ -43,7 +43,7 @@ internal fun SettingsRow(title: String, subtitle: String, onClick: (() -> Unit)?
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit, onAppearance: () -> Unit, onPermissions: () -> Unit,
-    onDictionaries: () -> Unit, onFonts: () -> Unit, onStats: () -> Unit, onCatalogs: () -> Unit,
+    onAddBooks: () -> Unit, onDictionaries: () -> Unit, onFonts: () -> Unit, onStats: () -> Unit, onCatalogs: () -> Unit,
 ) {
     val t = LocalMirrorTheme.current
     Box(Modifier.fillMaxSize().background(screenBrush())) {
@@ -58,6 +58,7 @@ fun SettingsScreen(
                 Spacer(Modifier.height(18.dp))
             }
             item { SettingsRow("Appearance", "Themes, bright mode", onAppearance) }
+            item { SettingsRow("Add books", "Files, folders, links and catalogs", onAddBooks) }
             item { SettingsRow("Online catalogs", "Project Gutenberg, Standard Ebooks, your own OPDS", onCatalogs) }
             item { SettingsRow("Reading statistics", "Time read, books finished", onStats) }
             item { SettingsRow("Dictionaries", "Offline StarDict lookup", onDictionaries) }

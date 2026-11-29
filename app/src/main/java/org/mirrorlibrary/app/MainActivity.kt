@@ -34,6 +34,7 @@ import org.mirrorlibrary.app.ui.screens.ProfileScreen
 import org.mirrorlibrary.app.ui.screens.ReaderScreen
 import org.mirrorlibrary.app.ui.screens.SettingsScreen
 import org.mirrorlibrary.app.ui.screens.DictionariesScreen
+import org.mirrorlibrary.app.ui.screens.AddBooksScreen
 import org.mirrorlibrary.app.ui.screens.FontsScreen
 import org.mirrorlibrary.app.ui.screens.StatsScreen
 import org.mirrorlibrary.app.ui.screens.OpdsScreen
@@ -117,12 +118,14 @@ private fun App(vm: LibraryViewModel) {
                 onBack = { nav.popBackStack() },
                 onAppearance = { nav.navigate("appearance") },
                 onPermissions = { nav.navigate("permissions") },
+                onAddBooks = { nav.navigate("addbooks") },
                 onDictionaries = { nav.navigate("dicts") },
                 onFonts = { nav.navigate("fonts") },
                 onStats = { nav.navigate("stats") },
                 onCatalogs = { nav.navigate("catalogs") },
             )
         }
+        composable("addbooks") { AddBooksScreen(vm = vm, onBack = { nav.popBackStack() }, onCatalogs = { nav.navigate("catalogs") }) }
         composable("dicts") { DictionariesScreen(onBack = { nav.popBackStack() }) }
         composable("fonts") { FontsScreen(onBack = { nav.popBackStack() }) }
         composable("stats") { StatsScreen(vm = vm, onBack = { nav.popBackStack() }) }

@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -59,6 +60,8 @@ class ReaderPalette(val bg: Color, val fg: Color, val accent: Color, val dim: Co
 fun readerPalette(setting: String, t: MirrorTheme): ReaderPalette = when (setting) {
     "paper" -> ReaderPalette(Color(0xFFF7F3E8), Color(0xFF222222), Color(0xFF8A5A1E), Color(0xFF6E6552), true)
     "sepia" -> ReaderPalette(Color(0xFFF1E4C8), Color(0xFF3B2F1E), Color(0xFF8A4B1E), Color(0xFF7A6A52), true)
+    "white" -> ReaderPalette(Color(0xFFFFFFFF), Color(0xFF111111), Color(0xFF444444), Color(0xFF777777), true)
+    "grey" -> ReaderPalette(Color(0xFF2B2D33), Color(0xFFD0D0D0), t.gold, Color(0xFF9A9A9A), false)
     "black" -> ReaderPalette(Color(0xFF000000), Color(0xFFCFCFCF), t.gold, Color(0xFF8A8A8A), false)
     else -> ReaderPalette(t.skyTop, t.onSurface, t.gold, t.onSurfaceDim, t.light)
 }
@@ -136,6 +139,7 @@ fun ReaderFrame(
     val bookmarks = remember(book.id) { mutableStateListOf<Bookmark>().apply { addAll(store.bookmarks(book.id)) } }
     var chrome by remember { mutableStateOf(true) }
     var sheet by remember { mutableIntStateOf(0) }
+    var panelOpen by remember { mutableStateOf(false) }
     var noteFor by remember { mutableStateOf<Highlight?>(null) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TocItem>?>(null) }
@@ -203,24 +207,20 @@ fun ReaderFrame(
             enter = fadeIn(), exit = fadeOut(),
         ) {
             Row(
-                Modifier.fillMaxWidth().background(palette.bg.copy(alpha = 0.96f))
-                    .padding(start = 12.dp, end = 8.dp, bottom = 8.dp).padding(top = insetTop(8)),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = insetTop(8)),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                BackButton(onBack)
-                Text(
-                    book.title, Modifier.weight(1f).padding(horizontal = 12.dp),
-                    color = palette.fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                BookmarkButton(palette, bookmarks, loc) {
-                    val here = loc()
+                RoundChromeButton(onBack) { Text("\u2039", color = Color.White, fontSize = 30.sp) }
+                Spacer(Modifier.weight(1f))
+                val here = loc()
+                val marked = bookmarks.any { sameSpot(it.location, here) }
+                RoundChromeButton({
                     val existing = bookmarks.firstOrNull { sameSpot(it.location, here) }
                     if (existing != null) bookmarks.remove(existing)
                     else bookmarks.add(0, Bookmark(here, label(), System.currentTimeMillis()))
                     store.saveBookmarks(book.id, bookmarks.toList())
-                }
-                BarButton({ sheet = 10 }) { Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = palette.fg) }
+                }) { Icon(Icons.Filled.Star, contentDescription = "Bookmark", tint = if (marked) Color(0xFFFF6B81) else Color.White) }
             }
         }
 
@@ -229,10 +229,21 @@ fun ReaderFrame(
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(), exit = fadeOut(),
         ) {
-            Column(
-                Modifier.fillMaxWidth().background(palette.bg.copy(alpha = 0.96f))
-                    .padding(horizontal = 20.dp).padding(top = 8.dp, bottom = insetBottom(12)),
-            ) { bottom() }
+            Column(Modifier.fillMaxWidth()) {
+                if (panelOpen) ReaderSettingsPanel(settings) { panelOpen = false }
+                Column(
+                    Modifier.fillMaxWidth().background(Color(0xFF050505)).padding(horizontal = 20.dp).padding(top = 8.dp),
+                ) { bottom() }
+                Column(Modifier.background(Color(0xFF050505)).padding(bottom = insetBottom())) {
+                    ReaderTabBar(
+                        settingsOpen = panelOpen, canSearch = onSearch != null,
+                        onContents = { sheet = 1 },
+                        onSettings = { panelOpen = !panelOpen },
+                        onSearch = { sheet = 3 },
+                        onMore = { sheet = 10 },
+                    )
+                }
+            }
         }
     }
 
@@ -437,7 +448,7 @@ private fun ReaderSettingsBody(settings: AppSettings) {
     OptionRow("Hyphenation", listOf("On" to true, "Off" to false), settings.flag("hyphen", true)) { settings.putFlag("hyphen", it) }
     OptionRow(
         "Background",
-        listOf("Theme" to "theme", "Paper" to "paper", "Sepia" to "sepia", "Black" to "black"),
+        listOf("Theme" to "theme", "White" to "white", "Sepia" to "sepia", "Grey" to "grey", "Black" to "black"),
         settings.readerBg,
     ) { settings.updateReader(bg = it) }
     Text("Controls", style = MaterialTheme.typography.titleMedium)
